@@ -1,0 +1,928 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  STUDENT
+  VOLUNTEER
+  ORGANISER
+  SUPER_ADMIN
+}
+
+enum OtpPurpose {
+  LEAD_EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
+enum EventType {
+  PODCAST
+  IDEATHON
+  HACKATHON
+}
+
+enum TeamStatus {
+  INCOMPLETE
+  PAYMENT_PENDING
+  PAID
+  ON_HOLD
+  REJECTED
+  REFUNDED
+}
+
+enum ConsentChannel {
+  WEB
+  EMAIL
+  WHATSAPP
+}
+
+enum ConsentPurpose {
+  REGISTRATION_PRIVACY
+  PAYMENT_REMINDERS
+  EVENT_UPDATES
+}
+
+enum OrderStatus {
+  CREATED
+  ATTEMPTED
+  PAID
+  FAILED
+  EXPIRED
+  MISMATCH
+}
+
+enum PaymentStatus {
+  CAPTURED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+  MISMATCH
+}
+
+enum PaymentVerifiedVia {
+  WEBHOOK
+  RECONCILIATION
+}
+
+enum WebhookProvider {
+  RAZORPAY
+  WHATSAPP
+  EMAIL
+}
+
+enum WebhookProcessingStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+enum SubmissionType {
+  IDEA
+  PPT
+  GITHUB
+  DEMO
+  PROTOTYPE
+}
+
+enum SubmissionReviewStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum AnnouncementSeverity {
+  INFO
+  WARNING
+  URGENT
+}
+
+enum QrPurpose {
+  REGISTRATION
+  FOOD_COUPON
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum CampaignChannel {
+  EMAIL
+  WHATSAPP
+  BOTH
+}
+
+enum TemplateApprovalStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CampaignStatus {
+  DRAFT
+  CONFIRMED
+  QUEUED
+  SENDING
+  COMPLETED
+  CANCELLED
+  FAILED
+}
+
+enum DeliveryStatus {
+  QUEUED
+  DEFERRED_QUIET_HOURS
+  SKIPPED_PAID
+  SKIPPED_OPT_OUT
+  SKIPPED_CAP
+  SKIPPED_EXPIRED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  DEAD_LETTER
+}
+
+// ---------------------------------------------------------------------------
+// Auth & Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  passwordHash    String?   @map("password_hash")
+  googleSub       String?   @unique @map("google_sub")
+  role            UserRole  @default(STUDENT)
+  isActive        Boolean   @default(true) @map("is_active")
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions               Session[]
+  otps                   Otp[]
+  ledTeams               Team[]                 @relation("TeamLeader")
+  consents               Consent[]
+  createdOrders          Order[]                @relation("OrderCreator")
+  submittedWork          Submission[]           @relation("SubmissionAuthor")
+  reviewedWork           Submission[]           @relation("SubmissionReviewer")
+  issuedQrs              QrToken[]              @relation("QrIssuer")
+  revokedQrs             QrToken[]              @relation("QrRevoker")
+  scannedCheckIns        CheckIn[]              @relation("CheckInScanner")
+  redeemedCoupons        CouponRedemption[]     @relation("CouponRedeemer")
+  assignedMentors        MentorAssignment[]     @relation("MentorAssigner")
+  assignedVenues         VenueAllotment[]       @relation("VenueAssigner")
+  announcements          Announcement[]
+  createdCampaigns       Campaign[]             @relation("CampaignCreator")
+  confirmedCampaigns     Campaign[]             @relation("CampaignConfirmer")
+  notificationDeliveries NotificationDelivery[]
+  auditLogs              AuditLog[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  csrfSecret String    @map("csrf_secret")
+  ipHash     String?   @map("ip_hash")
+  userAgent  String?   @map("user_agent")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Otp {
+  id                String     @id @default(uuid()) @db.Uuid
+  email             String
+  userId            String?    @map("user_id") @db.Uuid
+  purpose           OtpPurpose
+  codeHash          String     @map("code_hash")
+  attempts          Int        @default(0)
+  maxAttempts       Int        @default(5) @map("max_attempts")
+  expiresAt         DateTime   @map("expires_at") @db.Timestamptz(6)
+  resendAvailableAt DateTime   @map("resend_available_at") @db.Timestamptz(6)
+  consumedAt        DateTime?  @map("consumed_at") @db.Timestamptz(6)
+  ipHash            String?    @map("ip_hash")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([email, purpose, createdAt])
+  @@index([expiresAt])
+  @@map("otps")
+}
+
+// ---------------------------------------------------------------------------
+// Events & Teams
+// ---------------------------------------------------------------------------
+
+model Event {
+  id                   String    @id @default(uuid()) @db.Uuid
+  type                 EventType @unique
+  name                 String
+  slug                 String    @unique
+  codePrefix           String    @unique @map("code_prefix")
+  displayOrder         Int       @map("display_order")
+  feePaise             Int       @map("fee_paise")
+  currency             String    @default("INR")
+  minTeamSize          Int       @map("min_team_size")
+  maxTeamSize          Int       @map("max_team_size")
+  registrationOpen     Boolean   @default(true) @map("registration_open")
+  registrationDeadline DateTime  @map("registration_deadline") @db.Timestamptz(6)
+  startsAt             DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt               DateTime  @map("ends_at") @db.Timestamptz(6)
+  whatsappCommunityUrl String?   @map("whatsapp_community_url")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  codeCounter          EventCodeCounter?
+  teams                Team[]
+  teamMembers          TeamMember[]
+  problemStatements    ProblemStatement[]
+  scheduleItems        ScheduleItem[]
+  countdownCheckpoints CountdownCheckpoint[]
+  announcements        Announcement[]
+  meals                Meal[]
+  venues               Venue[]
+  featureFlags         FeatureFlag[]
+  rules                Rule[]
+  faqs                 Faq[]
+  orders               Order[]
+  submissions          Submission[]
+  qrTokens             QrToken[]
+  checkIns             CheckIn[]
+
+  @@index([displayOrder])
+  @@map("events")
+}
+
+model EventCodeCounter {
+  eventId   String   @id @map("event_id") @db.Uuid
+  lastValue Int      @default(0) @map("last_value")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@map("event_code_counters")
+}
+
+model ProblemStatement {
+  id           String   @id @default(uuid()) @db.Uuid
+  eventId      String   @map("event_id") @db.Uuid
+  code         String
+  track        String
+  title        String
+  description  String
+  teamLimit    Int?     @map("team_limit")
+  isPublished  Boolean  @default(true) @map("is_published")
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event Event  @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  teams Team[]
+
+  @@unique([id, eventId])
+  @@unique([eventId, code])
+  @@index([eventId, isPublished, displayOrder])
+  @@map("problem_statements")
+}
+
+model Team {
+  id                 String      @id @default(uuid()) @db.Uuid
+  eventId            String      @map("event_id") @db.Uuid
+  leaderUserId       String      @map("leader_user_id") @db.Uuid
+  code               String      @unique
+  name               String
+  status             TeamStatus  @default(INCOMPLETE)
+  statusReason       String?     @map("status_reason")
+  previousStatus     TeamStatus? @map("previous_status")
+  problemStatementId String?     @map("problem_statement_id") @db.Uuid
+  lockedAt           DateTime?   @map("locked_at") @db.Timestamptz(6)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event            Event             @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  leader           User              @relation("TeamLeader", fields: [leaderUserId], references: [id], onDelete: Restrict)
+  problemStatement ProblemStatement? @relation(fields: [problemStatementId, eventId], references: [id, eventId], onDelete: Restrict)
+
+  members                TeamMember[]
+  orders                 Order[]
+  payments               Payment[]
+  submissions            Submission[]
+  qrTokens               QrToken[]
+  checkIns               CheckIn[]
+  couponRedemptions      CouponRedemption[]
+  mentorAssignments      MentorAssignment[]
+  venueAllotment         VenueAllotment?
+  notificationDeliveries NotificationDelivery[]
+
+  @@unique([id, eventId])
+  @@unique([leaderUserId, eventId])
+  @@unique([eventId, name])
+  @@index([eventId, status, createdAt])
+  @@index([status])
+  @@index([createdAt])
+  @@index([problemStatementId])
+  @@map("teams")
+}
+
+model TeamMember {
+  id           String   @id @default(uuid()) @db.Uuid
+  teamId       String   @map("team_id") @db.Uuid
+  eventId      String   @map("event_id") @db.Uuid
+  name         String
+  email        String
+  phoneE164    String   @map("phone_e164")
+  college      String
+  academicYear String   @map("academic_year")
+  rollNumber   String   @map("roll_number")
+  isLead       Boolean  @default(false) @map("is_lead")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  team  Team  @relation(fields: [teamId, eventId], references: [id, eventId], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  consents               Consent[]
+  checkIns               CheckIn[]
+  couponRedemptions      CouponRedemption[]
+  notificationDeliveries NotificationDelivery[]
+
+  @@unique([eventId, email])
+  @@index([teamId])
+  @@index([eventId, college])
+  @@index([college])
+  @@map("team_members")
+}
+
+model Consent {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String?        @map("user_id") @db.Uuid
+  teamMemberId  String?        @map("team_member_id") @db.Uuid
+  purpose       ConsentPurpose
+  channel       ConsentChannel
+  policyVersion String         @map("policy_version")
+  source        String
+  ipHash        String?        @map("ip_hash")
+  grantedAt     DateTime       @map("granted_at") @db.Timestamptz(6)
+  withdrawnAt   DateTime?      @map("withdrawn_at") @db.Timestamptz(6)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  teamMember TeamMember? @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+
+  @@index([teamMemberId, channel, purpose])
+  @@index([userId, channel, purpose])
+  @@map("consents")
+}
+
+// ---------------------------------------------------------------------------
+// Payments & Webhooks
+// ---------------------------------------------------------------------------
+
+model Order {
+  id              String      @id @default(uuid()) @db.Uuid
+  teamId          String      @map("team_id") @db.Uuid
+  eventId         String      @map("event_id") @db.Uuid
+  provider        String      @default("RAZORPAY")
+  razorpayOrderId String      @unique @map("razorpay_order_id")
+  receipt         String      @unique
+  amountPaise     Int         @map("amount_paise")
+  currency        String      @default("INR")
+  status          OrderStatus @default(CREATED)
+  createdByUserId String      @map("created_by_user_id") @db.Uuid
+  expiresAt       DateTime?   @map("expires_at") @db.Timestamptz(6)
+  reconciledAt    DateTime?   @map("reconciled_at") @db.Timestamptz(6)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  team      Team      @relation(fields: [teamId, eventId], references: [id, eventId], onDelete: Restrict)
+  event     Event     @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  createdBy User      @relation("OrderCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  payments  Payment[]
+
+  @@index([teamId, status])
+  @@index([status, createdAt])
+  @@map("orders")
+}
+
+model Payment {
+  id                String             @id @default(uuid()) @db.Uuid
+  orderId           String             @map("order_id") @db.Uuid
+  teamId            String             @map("team_id") @db.Uuid
+  razorpayPaymentId String             @unique @map("razorpay_payment_id")
+  razorpayOrderId   String             @map("razorpay_order_id")
+  amountPaise       Int                @map("amount_paise")
+  currency          String
+  method            String?
+  status            PaymentStatus
+  mismatchReason    String?            @map("mismatch_reason")
+  verifiedVia       PaymentVerifiedVia @map("verified_via")
+  paidAt            DateTime?          @map("paid_at") @db.Timestamptz(6)
+  refundId          String?            @unique @map("refund_id")
+  refundedAt        DateTime?          @map("refunded_at") @db.Timestamptz(6)
+  rawSummaryJson    Json?              @map("raw_summary_json")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  team  Team  @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@index([paidAt])
+  @@index([teamId, status])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+model WebhookEvent {
+  id               String                  @id @default(uuid()) @db.Uuid
+  provider         WebhookProvider
+  providerEventId  String                  @map("provider_event_id")
+  eventType        String                  @map("event_type")
+  signatureValid   Boolean                 @map("signature_valid")
+  rawBody          String                  @map("raw_body")
+  payloadJson      Json?                   @map("payload_json")
+  processingStatus WebhookProcessingStatus @default(RECEIVED) @map("processing_status")
+  errorMessage     String?                 @map("error_message")
+  receivedAt       DateTime                @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt      DateTime?               @map("processed_at") @db.Timestamptz(6)
+
+  @@unique([provider, providerEventId])
+  @@index([processingStatus, receivedAt])
+  @@map("webhook_events")
+}
+
+// ---------------------------------------------------------------------------
+// Submissions, Mentors, Venues, Schedule, Content
+// ---------------------------------------------------------------------------
+
+model Submission {
+  id               String                 @id @default(uuid()) @db.Uuid
+  teamId           String                 @map("team_id") @db.Uuid
+  eventId          String                 @map("event_id") @db.Uuid
+  type             SubmissionType
+  version          Int
+  title            String?
+  description      String?
+  url              String?
+  fileKey          String?                @unique @map("file_key")
+  fileNameOriginal String?                @map("file_name_original")
+  fileMime         String?                @map("file_mime")
+  fileSizeBytes    Int?                   @map("file_size_bytes")
+  reviewStatus     SubmissionReviewStatus @default(SUBMITTED) @map("review_status")
+  reviewerNotes    String?                @map("reviewer_notes")
+  submittedById    String                 @map("submitted_by_id") @db.Uuid
+  reviewedById     String?                @map("reviewed_by_id") @db.Uuid
+  reviewedAt       DateTime?              @map("reviewed_at") @db.Timestamptz(6)
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  team        Team  @relation(fields: [teamId, eventId], references: [id, eventId], onDelete: Cascade)
+  event       Event @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  submittedBy User  @relation("SubmissionAuthor", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy  User? @relation("SubmissionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@unique([teamId, type, version])
+  @@index([eventId, type, reviewStatus])
+  @@map("submissions")
+}
+
+model Mentor {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String?
+  organization String?
+  expertise    String
+  bio          String?
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  assignments MentorAssignment[]
+
+  @@map("mentors")
+}
+
+model MentorAssignment {
+  id           String   @id @default(uuid()) @db.Uuid
+  mentorId     String   @map("mentor_id") @db.Uuid
+  teamId       String   @map("team_id") @db.Uuid
+  assignedById String   @map("assigned_by_id") @db.Uuid
+  notes        String?
+  assignedAt   DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  mentor     Mentor @relation(fields: [mentorId], references: [id], onDelete: Restrict)
+  team       Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  assignedBy User   @relation("MentorAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@unique([teamId, mentorId])
+  @@index([mentorId])
+  @@map("mentor_assignments")
+}
+
+model Venue {
+  id        String   @id @default(uuid()) @db.Uuid
+  eventId   String?  @map("event_id") @db.Uuid
+  name      String
+  building  String
+  floor     String?
+  hall      String
+  capacity  Int
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event      Event?           @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  allotments VenueAllotment[]
+
+  @@map("venues")
+}
+
+model VenueAllotment {
+  id           String   @id @default(uuid()) @db.Uuid
+  venueId      String   @map("venue_id") @db.Uuid
+  teamId       String   @unique @map("team_id") @db.Uuid
+  seatLabel    String?  @map("seat_label")
+  assignedById String   @map("assigned_by_id") @db.Uuid
+  assignedAt   DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  venue      Venue @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  team       Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  assignedBy User  @relation("VenueAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([venueId])
+  @@map("venue_allotments")
+}
+
+model ScheduleItem {
+  id           String   @id @default(uuid()) @db.Uuid
+  eventId      String   @map("event_id") @db.Uuid
+  title        String
+  description  String?
+  startsAt     DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt       DateTime @map("ends_at") @db.Timestamptz(6)
+  location     String?
+  category     String?
+  displayOrder Int      @default(0) @map("display_order")
+  isPublished  Boolean  @default(true) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, startsAt])
+  @@map("schedule_items")
+}
+
+model CountdownCheckpoint {
+  id           String   @id @default(uuid()) @db.Uuid
+  eventId      String   @map("event_id") @db.Uuid
+  title        String
+  description  String?
+  targetAt     DateTime @map("target_at") @db.Timestamptz(6)
+  displayOrder Int      @default(0) @map("display_order")
+  isPublished  Boolean  @default(true) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, targetAt])
+  @@map("countdown_checkpoints")
+}
+
+model Announcement {
+  id          String               @id @default(uuid()) @db.Uuid
+  eventId     String?              @map("event_id") @db.Uuid
+  title       String
+  body        String
+  severity    AnnouncementSeverity @default(INFO)
+  isPinned    Boolean              @default(false) @map("is_pinned")
+  isPublished Boolean              @default(false) @map("is_published")
+  publishedAt DateTime?            @map("published_at") @db.Timestamptz(6)
+  createdById String               @map("created_by_id") @db.Uuid
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event     Event? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  createdBy User   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([eventId, isPublished, publishedAt])
+  @@map("announcements")
+}
+
+// ---------------------------------------------------------------------------
+// QR, Check-in & Food Coupons
+// ---------------------------------------------------------------------------
+
+model QrToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  teamId       String    @map("team_id") @db.Uuid
+  eventId      String    @map("event_id") @db.Uuid
+  purpose      QrPurpose
+  tokenHash    String    @unique @map("token_hash")
+  issuedById   String?   @map("issued_by_id") @db.Uuid
+  issuedAt     DateTime  @default(now()) @map("issued_at") @db.Timestamptz(6)
+  expiresAt    DateTime? @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedById  String?   @map("revoked_by_id") @db.Uuid
+  revokeReason String?   @map("revoke_reason")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  team      Team  @relation(fields: [teamId, eventId], references: [id, eventId], onDelete: Cascade)
+  event     Event @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  issuedBy  User? @relation("QrIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  revokedBy User? @relation("QrRevoker", fields: [revokedById], references: [id], onDelete: SetNull)
+
+  checkIns          CheckIn[]
+  couponRedemptions CouponRedemption[]
+
+  @@index([teamId, purpose])
+  @@map("qr_tokens")
+}
+
+model CheckIn {
+  id          String   @id @default(uuid()) @db.Uuid
+  teamId      String   @map("team_id") @db.Uuid
+  memberId    String   @map("member_id") @db.Uuid
+  eventId     String   @map("event_id") @db.Uuid
+  checkpoint  String
+  qrTokenId   String   @map("qr_token_id") @db.Uuid
+  scannedById String   @map("scanned_by_id") @db.Uuid
+  notes       String?
+  checkedInAt DateTime @default(now()) @map("checked_in_at") @db.Timestamptz(6)
+
+  team      Team       @relation(fields: [teamId, eventId], references: [id, eventId], onDelete: Cascade)
+  member    TeamMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  event     Event      @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  qrToken   QrToken    @relation(fields: [qrTokenId], references: [id], onDelete: Restrict)
+  scannedBy User       @relation("CheckInScanner", fields: [scannedById], references: [id], onDelete: Restrict)
+
+  @@unique([memberId, checkpoint])
+  @@index([eventId, checkpoint, checkedInAt])
+  @@map("check_ins")
+}
+
+model Meal {
+  id           String   @id @default(uuid()) @db.Uuid
+  eventId      String   @map("event_id") @db.Uuid
+  code         String   @unique
+  name         String
+  startsAt     DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt       DateTime @map("ends_at") @db.Timestamptz(6)
+  isActive     Boolean  @default(true) @map("is_active")
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event       Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  redemptions CouponRedemption[]
+
+  @@index([eventId, displayOrder])
+  @@map("meals")
+}
+
+model CouponRedemption {
+  id           String   @id @default(uuid()) @db.Uuid
+  mealId       String   @map("meal_id") @db.Uuid
+  memberId     String   @map("member_id") @db.Uuid
+  teamId       String   @map("team_id") @db.Uuid
+  qrTokenId    String   @map("qr_token_id") @db.Uuid
+  redeemedById String   @map("redeemed_by_id") @db.Uuid
+  redeemedAt   DateTime @default(now()) @map("redeemed_at") @db.Timestamptz(6)
+
+  meal       Meal       @relation(fields: [mealId], references: [id], onDelete: Restrict)
+  member     TeamMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  team       Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  qrToken    QrToken    @relation(fields: [qrTokenId], references: [id], onDelete: Restrict)
+  redeemedBy User       @relation("CouponRedeemer", fields: [redeemedById], references: [id], onDelete: Restrict)
+
+  @@unique([memberId, mealId])
+  @@index([mealId, redeemedAt])
+  @@map("coupon_redemptions")
+}
+
+// ---------------------------------------------------------------------------
+// Config, Flags, Rules, Chatbot Grounding
+// ---------------------------------------------------------------------------
+
+model FeatureFlag {
+  id                String   @id @default(uuid()) @db.Uuid
+  key               String   @unique
+  eventId           String?  @map("event_id") @db.Uuid
+  label             String
+  isEnabled         Boolean  @default(false) @map("is_enabled")
+  comingSoonMessage String?  @map("coming_soon_message")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event Event? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+  @@map("feature_flags")
+}
+
+model Setting {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  valueJson   Json     @map("value_json")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("settings")
+}
+
+model Rule {
+  id           String   @id @default(uuid()) @db.Uuid
+  eventId      String?  @map("event_id") @db.Uuid
+  slug         String   @unique
+  title        String
+  bodyMarkdown String   @map("body_markdown")
+  version      Int      @default(1)
+  displayOrder Int      @default(0) @map("display_order")
+  isPublished  Boolean  @default(true) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event Event? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, displayOrder])
+  @@map("rules")
+}
+
+model Faq {
+  id           String   @id @default(uuid()) @db.Uuid
+  eventId      String?  @map("event_id") @db.Uuid
+  question     String
+  answer       String
+  isPublished  Boolean  @default(true) @map("is_published")
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event Event? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, isPublished, displayOrder])
+  @@map("faqs")
+}
+
+// ---------------------------------------------------------------------------
+// Notifications & Campaigns
+// ---------------------------------------------------------------------------
+
+model MessageTemplate {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  name                 String                 @unique
+  channel              NotificationChannel
+  providerTemplateName String?                @map("provider_template_name")
+  providerTemplateLang String                 @default("en") @map("provider_template_lang")
+  subject              String?
+  bodyTemplate         String                 @map("body_template")
+  variablesJson        Json                   @default("[]") @map("variables_json")
+  approvalStatus       TemplateApprovalStatus @default(DRAFT) @map("approval_status")
+  isActive             Boolean                @default(true) @map("is_active")
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  campaigns Campaign[]
+
+  @@map("message_templates")
+}
+
+model Campaign {
+  id                     String          @id @default(uuid()) @db.Uuid
+  name                   String
+  channel                CampaignChannel
+  templateId             String          @map("template_id") @db.Uuid
+  filterJson             Json            @map("filter_json")
+  recipientCountSnapshot Int?            @map("recipient_count_snapshot")
+  status                 CampaignStatus  @default(DRAFT)
+  scheduledFor           DateTime?       @map("scheduled_for") @db.Timestamptz(6)
+  createdById            String          @map("created_by_id") @db.Uuid
+  confirmedById          String?         @map("confirmed_by_id") @db.Uuid
+  confirmedAt            DateTime?       @map("confirmed_at") @db.Timestamptz(6)
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  template    MessageTemplate        @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  createdBy   User                   @relation("CampaignCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  confirmedBy User?                  @relation("CampaignConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+  deliveries  NotificationDelivery[]
+
+  @@index([status, scheduledFor])
+  @@map("campaigns")
+}
+
+model NotificationDelivery {
+  id                String              @id @default(uuid()) @db.Uuid
+  campaignId        String?             @map("campaign_id") @db.Uuid
+  teamId            String?             @map("team_id") @db.Uuid
+  teamMemberId      String?             @map("team_member_id") @db.Uuid
+  userId            String?             @map("user_id") @db.Uuid
+  channel           NotificationChannel
+  purpose           String
+  recipientMasked   String              @map("recipient_masked")
+  recipientHash     String              @map("recipient_hash")
+  dedupeKey         String              @unique @map("dedupe_key")
+  templateName      String              @map("template_name")
+  payloadJson       Json                @default("{}") @map("payload_json")
+  status            DeliveryStatus      @default(QUEUED)
+  attempts          Int                 @default(0)
+  maxAttempts       Int                 @default(5) @map("max_attempts")
+  providerMessageId String?             @unique @map("provider_message_id")
+  lastError         String?             @map("last_error")
+  scheduledFor      DateTime            @map("scheduled_for") @db.Timestamptz(6)
+  sentAt            DateTime?           @map("sent_at") @db.Timestamptz(6)
+  deliveredAt       DateTime?           @map("delivered_at") @db.Timestamptz(6)
+  failedAt          DateTime?           @map("failed_at") @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  campaign   Campaign?   @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  team       Team?       @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  teamMember TeamMember? @relation(fields: [teamMemberId], references: [id], onDelete: SetNull)
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledFor])
+  @@index([recipientHash, channel, sentAt])
+  @@index([teamId, createdAt])
+  @@map("notification_deliveries")
+}
+
+// ---------------------------------------------------------------------------
+// Audit, Rate Limiting & Chatbot Usage
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRole   String?  @map("actor_role")
+  action      String
+  targetType  String   @map("target_type")
+  targetId    String?  @map("target_id")
+  beforeJson  Json?    @map("before_json")
+  afterJson   Json?    @map("after_json")
+  ip          String?
+  userAgent   String?  @map("user_agent")
+  requestId   String?  @map("request_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
+}
+
+model RateLimitBucket {
+  key         String   @id
+  count       Int      @default(0)
+  windowStart DateTime @map("window_start") @db.Timestamptz(6)
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("rate_limit_buckets")
+}
+
+model ChatbotUsage {
+  id                  String   @id @default(uuid()) @db.Uuid
+  dateIst             String   @map("date_ist")
+  scopeKey            String   @map("scope_key")
+  requestsCount       Int      @default(0) @map("requests_count")
+  tokensIn            Int      @default(0) @map("tokens_in")
+  tokensOut           Int      @default(0) @map("tokens_out")
+  estimatedCostMicros Int      @default(0) @map("estimated_cost_micros")
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([dateIst, scopeKey])
+  @@map("chatbot_usage")
+}

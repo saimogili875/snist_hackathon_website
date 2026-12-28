@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { OrderStatus, TeamStatus } from "@prisma/client";
+import {
+  detectPaymentMismatch,
+  resolveOrderStatusAfterFailure,
+  resolveTeamStatusAfterCapture,
+  resolveTeamStatusAfterFailure,
+  resolveTeamStatusAfterRefund,
+} from "@/modules/payments/state-machine";
+import { createOrderRequestSchema } from "@/modules/payments/schemas";
+import { MockRazorpayProvider } from "@/providers/razorpay/mock.provider";
+
+describe("payment state machine (monotonic / out-of-order safe)", () => {
+  it("never moves PAID, ON_HOLD, REJECTED, or REFUNDED backwards on late failure", () => {
+    expect(resolveTeamStatusAfterFailure(TeamStatus.PAID)).toBe(TeamStatus.PAID);
+    expect(resolveTeamStatusAfterFailure(TeamStatus.ON_HOLD)).toBe(TeamStatus.ON_HOLD);
+    expect(resolveTeamStatusAfterFailure(TeamStatus.REJECTED)).toBe(TeamStatus.REJECTED);
+    expect(resolveTeamStatusAfterFailure(TeamStatus.REFUNDED)).toBe(TeamStatus.REFUNDED);
+    expect(resolveTeamStatusAfterFailure(TeamStatus.PAYMENT_PENDING)).toBe(TeamStatus.INCOMPLETE);
+  });
+
+  it("preserves admin ON_HOLD / REJECTED decisions on late capture", () => {
+    expect(resolveTeamStatusAfterCapture(TeamStatus.INCOMPLETE)).toBe(TeamStatus.PAID);
+    expect(resolveTeamStatusAfterCapture(TeamStatus.PAYMENT_PENDING)).toBe(TeamStatus.PAID);
+    expect(resolveTeamStatusAfterCapture(TeamStatus.ON_HOLD)).toBe(TeamStatus.ON_HOLD);
+    expect(resolveTeamStatusAfterCapture(TeamStatus.REJECTED)).toBe(TeamStatus.REJECTED);
+  });
+
+  it("only moves PAID/ON_HOLD to REFUNDED and never reverts PAID order on failure", () => {
+    expect(resolveTeamStatusAfterRefund(TeamStatus.PAID)).toBe(TeamStatus.REFUNDED);
+    expect(resolveTeamStatusAfterRefund(TeamStatus.INCOMPLETE)).toBe(TeamStatus.INCOMPLETE);
+    expect(resolveOrderStatusAfterFailure(OrderStatus.PAID)).toBe(OrderStatus.PAID);
+    expect(resolveOrderStatusAfterFailure(OrderStatus.MISMATCH)).toBe(OrderStatus.MISMATCH);
+    expect(resolveOrderStatusAfterFailure(OrderStatus.CREATED)).toBe(OrderStatus.FAILED);
+  });
+});
+
+describe("payment mismatch detection & request validation", () => {
+  it("detects order ID, amount, and currency mismatches strictly", () => {
+    expect(
+      detectPaymentMismatch({
+        expectedOrderId: "order_1",
+        expectedAmountPaise: 100000,
+        expectedCurrency: "INR",
+        paymentOrderId: "order_1",
+        paymentAmountPaise: 100000,
+        paymentCurrency: "INR",
+      }),
+    ).toBeNull();
+
+    expect(
+      detectPaymentMismatch({
+        expectedOrderId: "order_1",
+        expectedAmountPaise: 100000,
+        expectedCurrency: "INR",
+        paymentOrderId: "order_2",
+        paymentAmountPaise: 100000,
+        paymentCurrency: "INR",
+      }),
+    ).toContain("ORDER_ID_MISMATCH");
+
+    expect(
+      detectPaymentMismatch({
+        expectedOrderId: "order_1",
+        expectedAmountPaise: 100000,
+        expectedCurrency: "INR",
+        paymentOrderId: "order_1",
+        paymentAmountPaise: 100,
+        paymentCurrency: "INR",
+      }),
+    ).toContain("AMOUNT_MISMATCH");
+
+    expect(
+      detectPaymentMismatch({
+        expectedOrderId: "order_1",
+        expectedAmountPaise: 100000,
+        expectedCurrency: "INR",
+        paymentOrderId: "order_1",
+        paymentAmountPaise: 100000,
+        paymentCurrency: "USD",
+      }),
+    ).toContain("CURRENCY_MISMATCH");
+  });
+
+  it("rejects client-supplied amount, currency, or status in create-order request", () => {
+    const teamId = "11111111-1111-4111-8111-111111111111";
+    expect(createOrderRequestSchema.safeParse({ teamId }).success).toBe(true);
+    expect(createOrderRequestSchema.safeParse({ teamId, amountPaise: 1 }).success).toBe(false);
+    expect(createOrderRequestSchema.safeParse({ teamId, amount: 1 }).success).toBe(false);
+    expect(createOrderRequestSchema.safeParse({ teamId, status: "PAID" }).success).toBe(false);
+  });
+
+  it("verifies raw-body HMAC signatures strictly in MockRazorpayProvider", () => {
+    const provider = new MockRazorpayProvider("unit_secret_1234567890");
+    const rawBody = '{"event":"payment.captured","payload":{"payment":{"entity":{"id":"pay_1"}}}}';
+    const sig = provider.signWebhookBody(rawBody);
+    expect(provider.verifyWebhookSignature(rawBody, sig)).toBe(true);
+    // Whitespace change must invalidate raw-body HMAC!
+    expect(provider.verifyWebhookSignature(`${rawBody} `, sig)).toBe(false);
+    expect(provider.verifyWebhookSignature(rawBody, "forged")).toBe(false);
+    expect(provider.verifyWebhookSignature(rawBody, "")).toBe(false);
+  });
+});

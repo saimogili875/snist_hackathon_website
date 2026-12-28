@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: navasrushti-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-navasrushti}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-navasrushti_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-navasrushti}
+      TZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/01-init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-navasrushti} -d ${POSTGRES_DB:-navasrushti}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.24
+    container_name: navasrushti-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Web UI
+    profiles:
+      - full
+
+  web:
+    build:
+      context: .
+      target: dev
+    container_name: navasrushti-web
+    command: npm run dev
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-navasrushti}:${POSTGRES_PASSWORD:-navasrushti_dev}@postgres:5432/${POSTGRES_DB:-navasrushti}?schema=public
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles:
+      - full
+
+  worker:
+    build:
+      context: .
+      target: dev
+    container_name: navasrushti-worker
+    command: npm run worker:dev
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-navasrushti}:${POSTGRES_PASSWORD:-navasrushti_dev}@postgres:5432/${POSTGRES_DB:-navasrushti}?schema=public
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles:
+      - full
+
+volumes:
+  postgres_data:

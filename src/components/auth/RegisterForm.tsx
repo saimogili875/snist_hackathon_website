@@ -1,0 +1,532 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { AlertCircle, CheckCircle2, Plus, Trash2, Lock } from "lucide-react";
+import { apiPostJson } from "@/lib/client-csrf";
+import { PostSavePaymentPanel } from "@/components/payments/PostSavePaymentPanel";
+
+interface MemberDraft {
+  name: string;
+  phone: string;
+  college: string;
+  academicYear: string;
+  rollNumber: string;
+  email: string;
+}
+
+interface SavedTeamSummary {
+  id: string;
+  code: string;
+  name: string;
+  status: string;
+  eventSlug: string;
+  eventName: string;
+  feePaise: number;
+  currency: string;
+  memberCount: number;
+}
+
+const emptyMember = (): MemberDraft => ({
+  name: "",
+  phone: "",
+  college: "",
+  academicYear: "",
+  rollNumber: "",
+  email: "",
+});
+
+export function RegisterForm({
+  defaultEvent = "hackathon",
+  signedInEmail,
+  reason,
+}: {
+  defaultEvent?: "hackathon" | "ideathon";
+  signedInEmail?: string | null;
+  reason?: string;
+}) {
+  const [eventSlug, setEventSlug] = useState<"hackathon" | "ideathon">(defaultEvent);
+  const [teamName, setTeamName] = useState("");
+  const [password, setPassword] = useState("");
+  const [members, setMembers] = useState<MemberDraft[]>([
+    { ...emptyMember(), email: signedInEmail ?? "" },
+    emptyMember(),
+  ]);
+  const [privacyConsent, setPrivacyConsent] = useState(false);
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
+
+  // Lead-email OTP state
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [verificationToken, setVerificationToken] = useState<string | null>(null);
+  const [otpStatus, setOtpStatus] = useState<string | null>(null);
+  const [otpBusy, setOtpBusy] = useState(false);
+
+  const [error, setError] = useState<string | null>(
+    reason === "not_registered"
+      ? "That Google email is not registered yet. Please complete team registration below."
+      : null,
+  );
+  const [saving, setSaving] = useState(false);
+  const [savedTeam, setSavedTeam] = useState<SavedTeamSummary | null>(null);
+
+  const leadEmail = members[0]?.email ?? "";
+
+  function updateMember(index: number, field: keyof MemberDraft, value: string) {
+    setMembers((prev) => prev.map((m, i) => (i === index ? { ...m, [field]: value } : m)));
+    if (index === 0 && field === "email") {
+      setVerificationToken(null);
+      setOtpSent(false);
+      setOtpStatus(null);
+    }
+  }
+
+  function addMember() {
+    if (members.length >= 4) return;
+    setMembers((prev) => [...prev, emptyMember()]);
+  }
+
+  function removeMember(index: number) {
+    if (index === 0 || members.length <= 2) return;
+    setMembers((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  async function handleSendOtp() {
+    setError(null);
+    setOtpStatus(null);
+    if (!leadEmail.trim()) {
+      setError("Enter the Team Lead email address first.");
+      return;
+    }
+    setOtpBusy(true);
+    try {
+      const res = await apiPostJson<{ message?: string; error?: { message?: string } }>(
+        "/api/auth/otp/send",
+        { email: leadEmail, purpose: "LEAD_EMAIL_VERIFY" },
+      );
+      if (!res.ok) {
+        setError(res.data.error?.message ?? "Could not send verification code.");
+        return;
+      }
+      setOtpSent(true);
+      setOtpStatus(res.data.message ?? "Verification code sent to the team-lead email.");
+    } finally {
+      setOtpBusy(false);
+    }
+  }
+
+  async function handleVerifyOtp() {
+    setError(null);
+    setOtpStatus(null);
+    setOtpBusy(true);
+    try {
+      const res = await apiPostJson<{ verificationToken?: string; error?: { message?: string } }>(
+        "/api/auth/otp/verify",
+        { email: leadEmail, purpose: "LEAD_EMAIL_VERIFY", code: otpCode },
+      );
+      if (!res.ok || !res.data.verificationToken) {
+        setError(res.data.error?.message ?? "Invalid or expired OTP code.");
+        return;
+      }
+      setVerificationToken(res.data.verificationToken);
+      setOtpStatus("Team-lead email verified.");
+    } finally {
+      setOtpBusy(false);
+    }
+  }
+
+  async function handleSaveTeam(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    if (!verificationToken) {
+      setError("Please verify the Team Lead email address with the 6-digit OTP before saving.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        eventSlug,
+        teamName,
+        ...(signedInEmail ? {} : { password }),
+        verificationToken,
+        members: members.map((m, i) => ({
+          ...m,
+          isLead: i === 0,
+        })),
+        privacyConsent: privacyConsent as true,
+        whatsappOptIn,
+        emailUpdatesOptIn: true,
+      };
+
+      const res = await apiPostJson<{ team?: SavedTeamSummary; error?: { message?: string } }>(
+        "/api/auth/register",
+        payload,
+      );
+
+      if (!res.ok || !res.data.team) {
+        setError(res.data.error?.message ?? "Could not save team registration.");
+        return;
+      }
+
+      setSavedTeam(res.data.team);
+    } catch {
+      setError("Network error while saving your team. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (savedTeam) {
+    return <PostSavePaymentPanel team={savedTeam} />;
+  }
+
+  return (
+    <div className="editorial-card rounded-sm border border-[var(--border-gold)] bg-[var(--bg-surface)] p-6 sm:p-9">
+      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--teal-text)]">
+        Save Team First, Then Pay
+      </p>
+      <h1 id="main-content" tabIndex={-1} className="font-brand mt-2 text-3xl font-semibold text-[var(--gold)] sm:text-4xl">
+        Register Your Team
+      </h1>
+      <p className="mt-2 text-sm text-[var(--text-secondary)]">
+        Ideathon and Hackathon are separate team records and dashboards. The same
+        email may join both events.
+      </p>
+
+      {signedInEmail && (
+        <div className="mt-4 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/15 px-4 py-3 text-sm text-[var(--teal-text)]">
+          Signed in as <strong>{signedInEmail}</strong>. Your existing password
+          will not be changed.
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-5 flex items-start gap-2.5 rounded-sm border border-[var(--maroon)] bg-[#7A2E3A]/15 px-4 py-3 text-sm text-[var(--maroon-text)]"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSaveTeam} className="mt-7 space-y-8">
+        {/* Event Picker */}
+        <fieldset>
+          <legend className="text-sm font-semibold text-[var(--text-primary)]">
+            Choose Event
+          </legend>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {(["ideathon", "hackathon"] as const).map((slug) => {
+              const active = eventSlug === slug;
+              return (
+                <label
+                  key={slug}
+                  className={`flex cursor-pointer items-start gap-3 rounded-sm border p-4 transition-colors ${
+                    active
+                      ? "border-[var(--gold)] bg-[#D4AF5A]/10"
+                      : "border-[var(--border-default)] bg-black hover:border-[var(--border-gold)]"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="eventSlug"
+                    value={slug}
+                    checked={active}
+                    onChange={() => setEventSlug(slug)}
+                    className="mt-1 accent-[#D4AF5A]"
+                  />
+                  <span>
+                    <span className="font-brand block text-lg font-semibold text-[var(--text-primary)]">
+                      {slug === "ideathon" ? "Ideathon" : "36-Hour National Hackathon"}
+                    </span>
+                    <span className="block text-xs text-[var(--text-muted)]">
+                      {slug === "ideathon" ? "19 Feb 2027" : "27–28 Feb 2027"}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* Team Info */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="team-name" className="block text-sm font-medium text-[var(--text-primary)]">
+              Team Name
+            </label>
+            <input
+              id="team-name"
+              type="text"
+              required
+              minLength={3}
+              maxLength={80}
+              value={teamName}
+              onChange={(e) => setTeamName(e.target.value)}
+              className="mt-1.5 block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
+            />
+          </div>
+
+          {!signedInEmail && (
+            <div>
+              <label htmlFor="lead-password" className="block text-sm font-medium text-[var(--text-primary)]">
+                Password for Team-Lead Account
+              </label>
+              <span id="lead-password-hint" className="block text-xs text-[var(--text-muted)]">
+                Minimum 10 characters.
+              </span>
+              <input
+                id="lead-password"
+                type="password"
+                required
+                minLength={10}
+                maxLength={128}
+                autoComplete="new-password"
+                aria-describedby="lead-password-hint"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Team Members */}
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-brand text-xl font-semibold text-[var(--gold)]">
+              Team Members ({members.length})
+            </h2>
+            {members.length < 4 && (
+              <button
+                type="button"
+                onClick={addMember}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border border-[var(--border-default)] px-3 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--gold)]"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add Member
+              </button>
+            )}
+          </div>
+
+          {members.map((member, idx) => (
+            <fieldset
+              key={idx}
+              className="rounded-sm border border-[var(--border-subtle)] bg-black p-4 sm:p-5"
+            >
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <legend className="text-sm font-semibold text-[var(--text-primary)]">
+                  {idx === 0 ? "Member 1 — Team Lead (OTP Verified)" : `Member ${idx + 1}`}
+                </legend>
+                {idx > 0 && members.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => removeMember(idx)}
+                    aria-label={`Remove member ${idx + 1}`}
+                    className="inline-flex items-center gap-1 text-xs text-[var(--maroon-text)] hover:underline"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Remove
+                  </button>
+                )}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor={`m-${idx}-name`} className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Full Name
+                  </label>
+                  <input
+                    id={`m-${idx}-name`}
+                    type="text"
+                    required
+                    value={member.name}
+                    onChange={(e) => updateMember(idx, "name", e.target.value)}
+                    className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`m-${idx}-phone`} className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Phone Number
+                  </label>
+                  <input
+                    id={`m-${idx}-phone`}
+                    type="tel"
+                    required
+                    placeholder="+919876543210"
+                    value={member.phone}
+                    onChange={(e) => updateMember(idx, "phone", e.target.value)}
+                    className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`m-${idx}-email`} className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Email Address
+                  </label>
+                  <input
+                    id={`m-${idx}-email`}
+                    type="email"
+                    required
+                    readOnly={idx === 0 && Boolean(signedInEmail)}
+                    value={member.email}
+                    onChange={(e) => updateMember(idx, "email", e.target.value)}
+                    className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] read-only:opacity-75"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`m-${idx}-college`} className="block text-xs font-medium text-[var(--text-secondary)]">
+                    College
+                  </label>
+                  <input
+                    id={`m-${idx}-college`}
+                    type="text"
+                    required
+                    value={member.college}
+                    onChange={(e) => updateMember(idx, "college", e.target.value)}
+                    className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`m-${idx}-year`} className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Academic Year
+                  </label>
+                  <select
+                    id={`m-${idx}-year`}
+                    required
+                    value={member.academicYear}
+                    onChange={(e) => updateMember(idx, "academicYear", e.target.value)}
+                    className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                  >
+                    <option value="">Select year</option>
+                    <option value="1">1st Year</option>
+                    <option value="2">2nd Year</option>
+                    <option value="3">3rd Year</option>
+                    <option value="4">4th Year</option>
+                    <option value="PG">PG / Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor={`m-${idx}-roll`} className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Roll Number
+                  </label>
+                  <input
+                    id={`m-${idx}-roll`}
+                    type="text"
+                    required
+                    value={member.rollNumber}
+                    onChange={(e) => updateMember(idx, "rollNumber", e.target.value)}
+                    className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                  />
+                </div>
+              </div>
+
+              {idx === 0 && (
+                <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={otpBusy || Boolean(verificationToken)}
+                      onClick={handleSendOtp}
+                      className="inline-flex min-h-[38px] items-center rounded-sm border border-[var(--gold)] px-4 text-xs font-semibold text-[var(--gold)] hover:bg-[#D4AF5A]/10 disabled:opacity-50"
+                    >
+                      {verificationToken ? "Email Verified" : otpSent ? "Resend OTP" : "Send Team-Lead OTP"}
+                    </button>
+
+                    {otpSent && !verificationToken && (
+                      <>
+                        <label htmlFor="lead-otp-code" className="visually-hidden">
+                          6-digit verification code
+                        </label>
+                        <input
+                          id="lead-otp-code"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="6-digit OTP"
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                          className="w-32 rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-sm tracking-[0.2em] text-[var(--gold-bright)]"
+                        />
+                        <button
+                          type="button"
+                          disabled={otpBusy || otpCode.length !== 6}
+                          onClick={handleVerifyOtp}
+                          className="inline-flex min-h-[38px] items-center rounded-sm bg-[var(--emerald)] px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                        >
+                          Verify OTP
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {otpStatus && (
+                    <p
+                      aria-live="polite"
+                      className="mt-2 flex items-center gap-1.5 text-xs text-[var(--emerald-text)]"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {otpStatus}
+                    </p>
+                  )}
+                </div>
+              )}
+            </fieldset>
+          ))}
+        </div>
+
+        {/* Consents (DPDP) */}
+        <div className="space-y-3 rounded-sm border border-[var(--border-subtle)] bg-black p-4 text-sm">
+          <label className="flex items-start gap-2.5">
+            <input
+              type="checkbox"
+              required
+              checked={privacyConsent}
+              onChange={(e) => setPrivacyConsent(e.target.checked)}
+              className="mt-1 accent-[#D4AF5A]"
+            />
+            <span className="text-[var(--text-secondary)]">
+              I have read and accept the{" "}
+              <Link href="/privacy" className="text-[var(--gold)] underline underline-offset-4">
+                Privacy Notice &amp; DPDP Consent
+              </Link>{" "}
+              for collecting the team fields listed above. (Required)
+            </span>
+          </label>
+          <label className="flex items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={whatsappOptIn}
+              onChange={(e) => setWhatsappOptIn(e.target.checked)}
+              className="mt-1 accent-[#D4AF5A]"
+            />
+            <span className="text-[var(--text-secondary)]">
+              Opt in to official WhatsApp Business updates &amp; payment reminders
+              (you may withdraw consent at any time).
+            </span>
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            disabled={saving || !verificationToken}
+            className="inline-flex min-h-[44px] items-center rounded-sm border border-[var(--gold)] bg-[var(--gold)] px-6 text-sm font-semibold text-black hover:bg-[var(--gold-bright)] disabled:opacity-50"
+          >
+            {saving ? "Saving Team..." : "Save Team"}
+          </button>
+          <button
+            type="button"
+            disabled
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-sm border border-[var(--border-subtle)] px-6 text-sm font-medium text-[var(--text-muted)] opacity-60 cursor-not-allowed"
+          >
+            <Lock className="h-4 w-4" aria-hidden="true" />
+            Pay Now (Save team first)
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+build/
+
+# Environment & Secrets (NEVER commit .env)
+.env
+.env.*
+!.env.example
+
+# Testing & Coverage
+coverage/
+playwright-report/
+test-results/
+
+# Private Uploads (local dev storage)
+storage/private/
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

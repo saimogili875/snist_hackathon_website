@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+
+  /* Core surfaces */
+  --bg-canvas: #000000;
+  --bg-surface: #0b0b0a;
+  --bg-elevated: #12110f;
+  --bg-hover: #1a1814;
+
+  /* Hairline borders (minimum non-text contrast on interactive inputs/controls) */
+  --border-subtle: #29241b;
+  --border-default: #4a402e;
+  --border-gold: #7d6530;
+
+  /* Typography & Gold */
+  --text-primary: #f2ede1;
+  --text-secondary: #c2b9a5;
+  --text-muted: #9e9583;
+  --gold: #d4af5a;
+  --gold-bright: #e7c97c;
+  --gold-deep: #9c7c32;
+
+  /* Muted earthy palette — no neon, WCAG AA readable text variants on #000 */
+  --teal: #3b7a75;
+  --teal-text: #72b5af;
+  --emerald: #3d6e52;
+  --emerald-text: #7ab894;
+  --mustard: #b58e38;
+  --mustard-text: #dcb865;
+  --burnt-orange: #b86135;
+  --burnt-orange-text: #df9168;
+  --maroon: #7a2e3a;
+  --maroon-text: #d4828e;
+
+  --font-serif-brand: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --font-sans-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans-ui);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  /* High-contrast keyboard focus indicator */
+  :where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--gold-bright);
+    outline-offset: 3px;
+  }
+}
+
+.font-brand {
+  font-family: var(--font-serif-brand);
+}
+
+/* Accessible visually-hidden utility for skip links and SR-only labels */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 50;
+  background-color: var(--gold);
+  color: #000000;
+  padding: 0.65rem 1rem;
+  border-radius: 0.25rem;
+  font-weight: 600;
+}
+
+/* Forced Colors / High Contrast Mode support */
+@media (forced-colors: active) {
+  .editorial-card {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
