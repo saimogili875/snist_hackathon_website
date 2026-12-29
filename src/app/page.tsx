@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Compass, Cpu, HeartHandshake, MapPin, Mic, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, CalendarDays, Compass, Cpu, MapPin, Mic } from "lucide-react";
 import { CircuitTreeEmblem } from "@/components/brand/CircuitTreeEmblem";
 import { SiteHeader } from "@/components/brand/SiteHeader";
 import { SiteFooter } from "@/components/brand/SiteFooter";
@@ -276,47 +276,6 @@ export default function HomePage() {
                 </li>
               ))}
             </ul>
-          </div>
-        </section>
-
-        {/* Registration & Trust Guarantees */}
-        <section className="px-5 py-20 sm:px-8">
-          <div className="mx-auto grid max-w-6xl gap-6 md:grid-cols-3">
-            <div className="editorial-card rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
-              <ShieldCheck className="h-5 w-5 text-[var(--emerald-text)]" aria-hidden="true" />
-              <h3 className="font-brand mt-3 text-xl font-semibold text-[var(--text-primary)]">
-                Verified Payments Only
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                Save your team first, then complete Razorpay checkout. Only
-                server-verified payments confirm registration and unlock your
-                WhatsApp community link.
-              </p>
-            </div>
-
-            <div className="editorial-card rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
-              <Sparkles className="h-5 w-5 text-[var(--mustard-text)]" aria-hidden="true" />
-              <h3 className="font-brand mt-3 text-xl font-semibold text-[var(--text-primary)]">
-                Separate Event Dashboards
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                You may join both the Ideathon and the Hackathon with the same
-                email address — each keeps its own team code, QR, schedule, and
-                submissions.
-              </p>
-            </div>
-
-            <div className="editorial-card rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
-              <HeartHandshake className="h-5 w-5 text-[var(--teal-text)]" aria-hidden="true" />
-              <h3 className="font-brand mt-3 text-xl font-semibold text-[var(--text-primary)]">
-                Privacy &amp; Consent First
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                Designed with India&apos;s DPDP Act in mind: minimal data
-                collection, recorded opt-ins, WhatsApp opt-out at any time, and
-                a scheduled post-event data deletion date.
-              </p>
-            </div>
           </div>
         </section>
       </main>
