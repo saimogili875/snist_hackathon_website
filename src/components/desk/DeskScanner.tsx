@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, QrCode, Utensils } from "lucide-react";
+import { AlertCircle, Camera, CheckCircle2, QrCode, Utensils } from "lucide-react";
 import { apiPostJson } from "@/lib/client-csrf";
 import { CircuitTreeEmblem } from "@/components/brand/CircuitTreeEmblem";
 import { SignOutButton } from "@/components/ui/SignOutButton";
+import { CameraQrReader } from "@/components/desk/CameraQrReader";
 
 interface CheckInResolved {
   team: {
@@ -41,6 +42,7 @@ interface CouponResolved {
 export function DeskScanner({ roleLabel }: { roleLabel: string }) {
   const [mode, setMode] = useState<"checkin" | "coupon">("checkin");
   const [token, setToken] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
@@ -50,44 +52,62 @@ export function DeskScanner({ roleLabel }: { roleLabel: string }) {
   const [couponData, setCouponData] = useState<CouponResolved | null>(null);
   const [selectedMealId, setSelectedMealId] = useState("");
 
+  const resolveTokenValue = useCallback(
+    async (rawToken: string) => {
+      const value = rawToken.trim();
+      if (!value) return;
+      setFeedback(null);
+      setBusy(true);
+      try {
+        if (mode === "checkin") {
+          const res = await apiPostJson<CheckInResolved & { error?: { message?: string } }>(
+            "/api/checkin/resolve",
+            { token: value },
+          );
+          if (!res.ok) {
+            setCheckInData(null);
+            setFeedback({ kind: "err", text: res.data.error?.message ?? "QR scan failed." });
+            return;
+          }
+          setCheckInData(res.data);
+          const initialSel: Record<string, boolean> = {};
+          for (const m of res.data.members) {
+            initialSel[m.id] = !m.checkedInAt;
+          }
+          setSelectedMembers(initialSel);
+        } else {
+          const res = await apiPostJson<CouponResolved & { error?: { message?: string } }>(
+            "/api/coupons/resolve",
+            { token: value },
+          );
+          if (!res.ok) {
+            setCouponData(null);
+            setFeedback({ kind: "err", text: res.data.error?.message ?? "Food QR scan failed." });
+            return;
+          }
+          setCouponData(res.data);
+          if (res.data.meals[0]) setSelectedMealId(res.data.meals[0].id);
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [mode],
+  );
+
   async function resolveToken(e: React.FormEvent) {
     e.preventDefault();
-    setFeedback(null);
-    setBusy(true);
-    try {
-      if (mode === "checkin") {
-        const res = await apiPostJson<CheckInResolved & { error?: { message?: string } }>(
-          "/api/checkin/resolve",
-          { token },
-        );
-        if (!res.ok) {
-          setCheckInData(null);
-          setFeedback({ kind: "err", text: res.data.error?.message ?? "QR scan failed." });
-          return;
-        }
-        setCheckInData(res.data);
-        const initialSel: Record<string, boolean> = {};
-        for (const m of res.data.members) {
-          initialSel[m.id] = !m.checkedInAt;
-        }
-        setSelectedMembers(initialSel);
-      } else {
-        const res = await apiPostJson<CouponResolved & { error?: { message?: string } }>(
-          "/api/coupons/resolve",
-          { token },
-        );
-        if (!res.ok) {
-          setCouponData(null);
-          setFeedback({ kind: "err", text: res.data.error?.message ?? "Food QR scan failed." });
-          return;
-        }
-        setCouponData(res.data);
-        if (res.data.meals[0]) setSelectedMealId(res.data.meals[0].id);
-      }
-    } finally {
-      setBusy(false);
-    }
+    await resolveTokenValue(token);
   }
+
+  const handleCameraScan = useCallback(
+    (scannedToken: string) => {
+      setCameraOpen(false);
+      setToken(scannedToken);
+      void resolveTokenValue(scannedToken);
+    },
+    [resolveTokenValue],
+  );
 
   async function commitCheckIn() {
     if (!checkInData) return;
@@ -171,12 +191,11 @@ export function DeskScanner({ roleLabel }: { roleLabel: string }) {
             type="button"
             role="tab"
             aria-selected={mode === "checkin"}
-            onClick={() => { setMode("checkin"); setFeedback(null); setCouponData(null); }}
-            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-sm border text-sm font-semibold ${
-              mode === "checkin"
-                ? "border-[var(--gold)] bg-[var(--gold)] text-black"
-                : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-            }`}
+            onClick={() => { setMode("checkin"); setCameraOpen(false); setFeedback(null); setCouponData(null); }}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-sm border text-sm font-semibold ${mode === "checkin"
+              ? "border-[var(--gold)] bg-[var(--gold)] text-black"
+              : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+              }`}
           >
             <QrCode className="h-4 w-4" aria-hidden="true" />
             Team Check-in
@@ -185,48 +204,74 @@ export function DeskScanner({ roleLabel }: { roleLabel: string }) {
             type="button"
             role="tab"
             aria-selected={mode === "coupon"}
-            onClick={() => { setMode("coupon"); setFeedback(null); setCheckInData(null); }}
-            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-sm border text-sm font-semibold ${
-              mode === "coupon"
-                ? "border-[var(--teal-text)] bg-[#3B7A75]/25 text-[var(--teal-text)]"
-                : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-            }`}
+            onClick={() => { setMode("coupon"); setCameraOpen(false); setFeedback(null); setCheckInData(null); }}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-sm border text-sm font-semibold ${mode === "coupon"
+              ? "border-[var(--teal-text)] bg-[#3B7A75]/25 text-[var(--teal-text)]"
+              : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+              }`}
           >
             <Utensils className="h-4 w-4" aria-hidden="true" />
             Food Coupons
           </button>
         </div>
 
-        <form onSubmit={(e) => void resolveToken(e)} className="editorial-card space-y-3 rounded-sm border border-[var(--border-gold)] bg-[var(--bg-surface)] p-5">
-          <label htmlFor="qr-token-input" className="block text-sm font-medium">
-            Scanned QR Token (ns27.&hellip;)
-          </label>
-          <input
-            id="qr-token-input"
-            type="text"
-            required
-            placeholder="Paste or scan opaque ns27 token"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            className="block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 font-mono text-xs text-[var(--gold-bright)]"
-          />
-          <button
-            type="submit"
-            disabled={busy}
-            className="min-h-[42px] w-full rounded-sm bg-[var(--gold)] px-4 text-sm font-semibold text-black hover:bg-[var(--gold-bright)] disabled:opacity-60"
-          >
-            {busy ? "Verifying..." : mode === "checkin" ? "Verify Registration QR" : "Verify Food Coupon QR"}
-          </button>
-        </form>
+        <div className="editorial-card space-y-4 rounded-sm border border-[var(--border-gold)] bg-[var(--bg-surface)] p-5">
+          {cameraOpen ? (
+            <CameraQrReader
+              onScan={handleCameraScan}
+              onClose={() => setCameraOpen(false)}
+            />
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setFeedback(null);
+                setCameraOpen(true);
+              }}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-sm border border-[var(--teal-text)] bg-[#3B7A75]/20 px-4 text-sm font-semibold text-[var(--teal-text)] hover:bg-[#3B7A75]/30 disabled:opacity-60"
+            >
+              <Camera className="h-4 w-4" aria-hidden="true" />
+              Scan QR with Camera
+            </button>
+          )}
+
+          <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
+            <span className="h-px flex-1 bg-[var(--border-subtle)]" aria-hidden="true" />
+            <span>Or enter token manually</span>
+            <span className="h-px flex-1 bg-[var(--border-subtle)]" aria-hidden="true" />
+          </div>
+
+          <form onSubmit={(e) => void resolveToken(e)} className="space-y-3">
+            <label htmlFor="qr-token-input" className="block text-sm font-medium">
+              Manual QR Token (ns27.&hellip;)
+            </label>
+            <input
+              id="qr-token-input"
+              type="text"
+              required
+              placeholder="Paste or scan opaque ns27 token"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              className="block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 font-mono text-xs text-[var(--gold-bright)]"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="min-h-[42px] w-full rounded-sm bg-[var(--gold)] px-4 text-sm font-semibold text-black hover:bg-[var(--gold-bright)] disabled:opacity-60"
+            >
+              {busy ? "Verifying..." : mode === "checkin" ? "Verify Registration QR" : "Verify Food Coupon QR"}
+            </button>
+          </form>
+        </div>
 
         {feedback && (
           <div
             role={feedback.kind === "err" ? "alert" : "status"}
-            className={`flex items-start gap-2 rounded-sm border px-4 py-3 text-sm ${
-              feedback.kind === "err"
-                ? "border-[var(--maroon)] bg-[#7A2E3A]/15 text-[var(--maroon-text)]"
-                : "border-[var(--emerald)] bg-[#3D6E52]/15 text-[var(--emerald-text)]"
-            }`}
+            className={`flex items-start gap-2 rounded-sm border px-4 py-3 text-sm ${feedback.kind === "err"
+              ? "border-[var(--maroon)] bg-[#7A2E3A]/15 text-[var(--maroon-text)]"
+              : "border-[var(--emerald)] bg-[#3D6E52]/15 text-[var(--emerald-text)]"
+              }`}
           >
             {feedback.kind === "err" ? <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
             <span>{feedback.text}</span>

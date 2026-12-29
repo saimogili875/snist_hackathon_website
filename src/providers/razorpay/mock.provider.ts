@@ -13,6 +13,8 @@ export const MOCK_WEBHOOK_SECRET = "mock_razorpay_webhook_secret_dev_only";
  * Deterministic in-memory mock Razorpay provider for local dev & automated testing.
  */
 export class MockRazorpayProvider implements RazorpayProvider {
+  readonly isMock = true;
+  readonly mode = "mock" as const;
   private readonly webhookSecret: string;
   private readonly orders = new Map<string, ProviderOrder>();
   private readonly paymentsByOrder = new Map<string, ProviderPayment[]>();

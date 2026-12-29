@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OtpPurpose } from "@prisma/client";
 import { signVerificationGrant, verifyVerificationGrant } from "@/modules/auth/otp";
 import { normalizePhoneToE164, registerTeamSchema } from "@/modules/teams/schemas";
-import { passwordSchema } from "@/modules/auth/schemas";
+import { loginSchema, passwordSchema } from "@/modules/auth/schemas";
 import { issueOpaqueQrToken } from "@/modules/checkin/qr-token";
 import { renderOtpEmail } from "@/providers/email/templates/branded";
 import {
@@ -22,7 +22,7 @@ describe("registration schemas & phone normalization", () => {
     const base = {
       eventSlug: "hackathon",
       teamName: "Root Builders",
-      password: "Team@27",
+      password: "Team@2027!",
       verificationToken: "v".repeat(40),
       privacyConsent: true,
       members: [
@@ -155,17 +155,25 @@ describe("opaque QR tokens & branded email templates", () => {
 });
 
 describe("passwordSchema validation", () => {
-  it("accepts 4–8 char passwords with uppercase, lowercase, number, and special char", () => {
-    expect(passwordSchema.safeParse("Ab1!").success).toBe(true);
-    expect(passwordSchema.safeParse("Sai@1234").success).toBe(true);
+  it("accepts 10–128 char passwords with uppercase, lowercase, number, and special char", () => {
+    expect(passwordSchema.safeParse("Abcd1234!@").success).toBe(true); // 10 chars
+    expect(passwordSchema.safeParse(`Ab1!${"x".repeat(124)}`).success).toBe(true); // 128 chars
   });
 
-  it("rejects passwords outside 4–8 chars or missing any character class", () => {
-    expect(passwordSchema.safeParse("Ab1").success).toBe(false); // too short
-    expect(passwordSchema.safeParse("Abcd1234!").success).toBe(false); // too long (>8)
-    expect(passwordSchema.safeParse("ab1!").success).toBe(false); // missing uppercase
-    expect(passwordSchema.safeParse("AB1!").success).toBe(false); // missing lowercase
-    expect(passwordSchema.safeParse("Abc!").success).toBe(false); // missing number
-    expect(passwordSchema.safeParse("Ab12").success).toBe(false); // missing special char
+  it("rejects passwords outside 10–128 chars or missing any character class", () => {
+    expect(passwordSchema.safeParse("Sai@1234").success).toBe(false); // legacy 8-char rejected on signup/reset
+    expect(passwordSchema.safeParse("Abcd1234!").success).toBe(false); // 9 chars (too short)
+    expect(passwordSchema.safeParse(`Ab1!${"x".repeat(125)}`).success).toBe(false); // 129 chars (too long)
+    expect(passwordSchema.safeParse("abcd1234!@").success).toBe(false); // missing uppercase
+    expect(passwordSchema.safeParse("ABCD1234!@").success).toBe(false); // missing lowercase
+    expect(passwordSchema.safeParse("Abcdefgh!@").success).toBe(false); // missing number
+    expect(passwordSchema.safeParse("Abcd123456").success).toBe(false); // missing special char
+  });
+
+  it("still allows existing users with legacy 4–8 char passwords to log in", () => {
+    expect(loginSchema.safeParse({ email: "lead@snist.edu.in", password: "Ab1!" }).success).toBe(true);
+    expect(loginSchema.safeParse({ email: "lead@snist.edu.in", password: "Sai@1234" }).success).toBe(true);
+    expect(loginSchema.safeParse({ email: "lead@snist.edu.in", password: "" }).success).toBe(false);
+    expect(loginSchema.safeParse({ email: "lead@snist.edu.in", password: "x".repeat(129) }).success).toBe(false);
   });
 });

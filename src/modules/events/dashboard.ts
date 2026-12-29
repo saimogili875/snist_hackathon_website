@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { deriveQrTokenFromId } from "@/modules/checkin/qr-token";
 import { signFileDownloadUrl } from "@/modules/events/upload-validation";
+import { sanitizeCommunityUrl } from "@/modules/payments/settlement";
 import type { AuthSession } from "@/modules/auth/session";
 
 export interface TeamDashboardPayload {
@@ -228,7 +229,7 @@ export async function getStudentDashboardBySlug(
       registrationDeadline: event.registrationDeadline.toISOString(),
       startsAt: event.startsAt.toISOString(),
       endsAt: event.endsAt.toISOString(),
-      whatsappCommunityUrl: isPaid ? event.whatsappCommunityUrl : null,
+      whatsappCommunityUrl: isPaid ? sanitizeCommunityUrl(event.whatsappCommunityUrl) : null,
     },
     members: team.members.map((m) => ({
       id: m.id,

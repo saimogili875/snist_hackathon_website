@@ -8,6 +8,7 @@ import { buildRequestContext } from "@/modules/auth/request-context";
 import {
   adminAnnouncementCreateSchema,
   adminCountdownCreateSchema,
+  adminEventUpdateSchema,
   adminFeatureFlagUpdateSchema,
   adminMentorAssignSchema,
   adminMentorCreateSchema,
@@ -21,7 +22,11 @@ import {
   uuidParamSchema,
 } from "@/modules/admin/schemas";
 import { writeAuditLog } from "@/modules/admin/audit";
-import { getAdminContentBundle, reviewSubmission } from "@/modules/admin/service";
+import {
+  getAdminContentBundle,
+  reviewSubmission,
+  updateAdminEventConfig,
+} from "@/modules/admin/service";
 
 export async function GET(request: Request) {
   try {
@@ -168,6 +173,17 @@ export async function POST(request: Request) {
         });
         await writeAuditLog({ session, action: "ADMIN_VENUE_ASSIGNED", targetType: "VenueAllotment", targetId: created.id, after: data, ctx });
         return NextResponse.json({ ok: true, item: created }, { status: 200 });
+      }
+      case "updateEventConfig": {
+        const data = adminEventUpdateSchema.parse(raw.payload);
+        const updated = await updateAdminEventConfig({
+          eventId: data.eventId,
+          feePaise: data.feePaise,
+          whatsappCommunityUrl: data.whatsappCommunityUrl,
+          session,
+          ctx,
+        });
+        return NextResponse.json({ ok: true, item: updated }, { status: 200 });
       }
       case "toggleFeatureFlag": {
         const data = adminFeatureFlagUpdateSchema.parse(raw.payload);

@@ -152,6 +152,35 @@ export const adminFeatureFlagUpdateSchema = z
   })
   .strict();
 
+export const adminEventUpdateSchema = z
+  .object({
+    eventId: z.string().uuid("Invalid event ID."),
+    feePaise: z.number().int().min(0, "Fee cannot be negative.").max(10_000_000).optional(),
+    whatsappCommunityUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .nullable()
+      .optional()
+      .refine(
+        (val) => {
+          if (val === undefined || val === null || val === "") return true;
+          try {
+            const parsed = new URL(val);
+            return parsed.protocol === "https:";
+          } catch {
+            return false;
+          }
+        },
+        { message: "WhatsApp community link must be a valid https:// URL (or empty to clear)." },
+      ),
+  })
+  .strict()
+  .refine(
+    (data) => data.feePaise !== undefined || data.whatsappCommunityUrl !== undefined,
+    { message: "Provide a fee or WhatsApp community link to update." },
+  );
+
 export const adminSettingUpdateSchema = z
   .object({
     key: z.string().trim().min(2).max(100),

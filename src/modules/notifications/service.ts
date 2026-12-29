@@ -183,7 +183,10 @@ export async function createConfirmedCampaign(params: {
  */
 export async function enqueuePaymentReminderTick(now = new Date()): Promise<{ enqueued: number }> {
   const unpaidTeams = await db.team.findMany({
-    where: { status: { in: UNPAID_STATUSES } },
+    where: {
+      status: { in: UNPAID_STATUSES },
+      event: { feePaise: { gt: 0 } },
+    },
     include: {
       event: { select: { name: true, slug: true, registrationDeadline: true } },
       members: { where: { isLead: true }, take: 1 },
@@ -257,7 +260,7 @@ export async function dispatchDelivery(deliveryId: string, now = new Date()): Pr
   const delivery = await db.notificationDelivery.findUnique({
     where: { id: deliveryId },
     include: {
-      team: { include: { event: { select: { registrationDeadline: true, name: true, slug: true } } } },
+      team: { include: { event: { select: { registrationDeadline: true, name: true, slug: true, feePaise: true } } } },
       teamMember: true,
     },
   });
@@ -279,8 +282,12 @@ export async function dispatchDelivery(deliveryId: string, now = new Date()): Pr
     return DeliveryStatus.SKIPPED_OPT_OUT;
   }
 
-  // 1. Re-check payment status immediately before send — stop once paid!
-  if (isPaymentReminder && delivery.team && !UNPAID_STATUSES.includes(delivery.team.status)) {
+  // 1. Re-check payment status (or free event) immediately before send — stop once confirmed!
+  if (
+    isPaymentReminder &&
+    delivery.team &&
+    (!UNPAID_STATUSES.includes(delivery.team.status) || delivery.team.event.feePaise <= 0)
+  ) {
     await db.notificationDelivery.update({
       where: { id: delivery.id },
       data: { status: DeliveryStatus.SKIPPED_PAID },
@@ -350,6 +357,7 @@ export async function dispatchDelivery(deliveryId: string, now = new Date()): Pr
 
   // 5. Render template and dispatch through provider interface.
   const vars = (delivery.payloadJson ?? {}) as Record<string, string>;
+  const rawPayload = (delivery.payloadJson ?? {}) as Record<string, unknown>;
   const member = delivery.teamMember;
   if (!member) {
     await db.notificationDelivery.update({
@@ -362,12 +370,13 @@ export async function dispatchDelivery(deliveryId: string, now = new Date()): Pr
   if (isPaymentConfirmation && delivery.channel === NotificationChannel.EMAIL) {
     try {
       const rendered = renderPaymentConfirmationEmail({
-        leadName: vars.leadName ?? member.name,
-        teamName: vars.teamName ?? "",
-        teamCode: vars.teamCode ?? "",
-        eventName: vars.eventName ?? "",
-        amountFormatted: vars.amountFormatted ?? "",
-        whatsappCommunityUrl: vars.whatsappCommunityUrl ?? null,
+        leadName: String(rawPayload.leadName ?? member.name),
+        teamName: String(rawPayload.teamName ?? ""),
+        teamCode: String(rawPayload.teamCode ?? ""),
+        eventName: String(rawPayload.eventName ?? ""),
+        isFree: rawPayload.isFree === true,
+        amountFormatted: typeof rawPayload.amountFormatted === "string" ? rawPayload.amountFormatted : undefined,
+        whatsappCommunityUrl: typeof rawPayload.whatsappCommunityUrl === "string" ? rawPayload.whatsappCommunityUrl : null,
       });
       const emailRes = await getEmailProvider().send({
         to: member.email,

@@ -9,6 +9,10 @@ import type { TeamDashboardPayload } from "@/modules/events/dashboard";
 import { CircuitTreeEmblem } from "@/components/brand/CircuitTreeEmblem";
 import { QrDisplay } from "@/components/ui/QrDisplay";
 import { SignOutButton } from "@/components/ui/SignOutButton";
+import {
+  RazorpayCheckoutButton,
+  checkServerPaymentStatus,
+} from "@/components/payments/RazorpayCheckoutButton";
 
 type IdeathonTab = "overview" | "tracks" | "schedule" | "submissions" | "updates";
 
@@ -29,6 +33,8 @@ export function IdeathonDashboard({ initial }: { initial: TeamDashboardPayload }
   const [subFile, setSubFile] = useState<File | null>(null);
 
   const isPaid = data.team.status === "PAID";
+  const isFree = data.event.feePaise <= 0;
+  const leadMember = data.members.find((m) => m.isLead);
 
   const refresh = useCallback(async () => {
     const res = await fetch("/api/dashboard/ideathon", {
@@ -45,19 +51,23 @@ export function IdeathonDashboard({ initial }: { initial: TeamDashboardPayload }
     return () => clearInterval(timer);
   }, [refresh]);
 
-  async function payNow() {
+  async function checkPaymentStatus() {
     setBusy(true);
     setNote(null);
     try {
-      const res = await apiPostJson<{ order?: { razorpayOrderId: string }; error?: { message?: string } }>(
-        "/api/payments/orders",
-        { teamId: data.team.id },
-      );
-      if (!res.ok) {
-        setNote({ kind: "err", text: res.data.error?.message ?? "Unable to create order." });
+      const { ok, data: hint } = await checkServerPaymentStatus(data.team.id);
+      if (!ok) {
+        setNote({ kind: "err", text: hint.error?.message ?? "Unable to check payment status." });
         return;
       }
-      setNote({ kind: "ok", text: `Payment order ${res.data.order?.razorpayOrderId ?? ""} prepared.` });
+      setNote({
+        kind: hint.paid ? "ok" : "err",
+        text: hint.paid
+          ? "Payment verified on the server. Registration confirmed."
+          : hint.paymentState === "authorized_pending_capture"
+            ? "Payment is authorized and awaiting capture confirmation."
+            : "No captured payment verified yet.",
+      });
       await refresh();
     } finally {
       setBusy(false);
@@ -209,19 +219,37 @@ export function IdeathonDashboard({ initial }: { initial: TeamDashboardPayload }
                 ? "border-[var(--emerald)] text-[var(--emerald-text)]"
                 : "border-[var(--mustard)] text-[var(--mustard-text)]"
             }`}>
-              {isPaid ? "Confirmed (Paid)" : data.team.status === "PAYMENT_PENDING" ? "Incomplete — Pending" : data.team.status}
+              {isPaid ? (isFree ? "Confirmed" : "Confirmed (Paid)") : data.team.status === "PAYMENT_PENDING" ? "Incomplete — Pending" : data.team.status}
             </span>
-            {!isPaid && data.team.status !== "ON_HOLD" && data.team.status !== "REJECTED" && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void payNow()}
-                className="rounded-sm bg-[var(--gold)] px-4 py-2 text-xs font-semibold text-black hover:bg-[var(--gold-bright)]"
-              >
-                Pay Now ({data.event.currency} {(data.event.feePaise / 100).toLocaleString("en-IN")})
-              </button>
+            {!isPaid && !isFree && data.team.status !== "ON_HOLD" && data.team.status !== "REJECTED" && (
+              <>
+                <RazorpayCheckoutButton
+                  teamId={data.team.id}
+                  teamCode={data.team.code}
+                  eventName={data.event.name}
+                  label={`Pay Now (${data.event.currency} ${(data.event.feePaise / 100).toLocaleString("en-IN")})`}
+                  disabled={busy}
+                  prefill={
+                    leadMember
+                      ? { name: leadMember.name, email: leadMember.email, contact: leadMember.phoneE164 }
+                      : undefined
+                  }
+                  className="rounded-sm bg-[var(--gold)] px-4 py-2 text-xs font-semibold text-black hover:bg-[var(--gold-bright)] disabled:opacity-60"
+                  onFeedback={(f) => setNote({ kind: f.kind === "err" ? "err" : "ok", text: f.text })}
+                  onStatusUpdate={() => void refresh()}
+                />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void checkPaymentStatus()}
+                  className="inline-flex items-center gap-1 rounded-sm border border-[var(--border-default)] px-3 py-2 text-xs text-[var(--text-primary)] hover:border-[var(--gold)] disabled:opacity-60"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  Refresh Status
+                </button>
+              </>
             )}
-            {isPaid && (
+            {isPaid && !isFree && (
               <a
                 href={`/api/teams/${data.team.id}/receipt`}
                 target="_blank"
@@ -269,12 +297,14 @@ export function IdeathonDashboard({ initial }: { initial: TeamDashboardPayload }
                   <a href={data.event.whatsappCommunityUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-[var(--emerald-text)] underline underline-offset-4">
                     Join Ideathon WhatsApp Community &rarr;
                   </a>
-                ) : (
+                ) : !isPaid ? (
                   <p className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                    WhatsApp community link unlocks after server-verified payment.
+                    {isFree
+                      ? "WhatsApp community link unlocks once registration is confirmed."
+                      : "WhatsApp community link unlocks after server-verified payment."}
                   </p>
-                )}
+                ) : null}
               </div>
             </section>
 
@@ -309,7 +339,7 @@ export function IdeathonDashboard({ initial }: { initial: TeamDashboardPayload }
                         onClick={() => void lockTrack(p.id)}
                         className="rounded-sm border border-[var(--teal-text)] px-3.5 py-1.5 text-xs font-semibold text-[var(--teal-text)] hover:bg-[#3B7A75]/20 disabled:opacity-40"
                       >
-                        {!isPaid ? "Complete Payment First" : p.isFull ? "Track Full" : "Choose Track"}
+                        {!isPaid ? (isFree ? "Confirm Registration First" : "Complete Payment First") : p.isFull ? "Track Full" : "Choose Track"}
                       </button>
                     )}
                   </div>

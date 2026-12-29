@@ -13,7 +13,7 @@ import { getEnv } from "@/lib/env";
 import { getRazorpayProvider } from "@/providers/razorpay";
 import type { AuthSession } from "@/modules/auth/session";
 import type { RequestContext } from "@/modules/auth/service";
-import { settleCapturedPayment } from "@/modules/payments/settlement";
+import { sanitizeCommunityUrl, settleCapturedPayment } from "@/modules/payments/settlement";
 
 const ORDER_TTL_MS = 30 * 60 * 1000; // 30 minutes before an unpaid order can be refreshed
 
@@ -66,10 +66,12 @@ export async function createOrReuseOrder(
 
   const now = new Date();
   const env = getEnv();
-  const keyId = env.RAZORPAY_KEY_ID || null;
-  const mockMode = !keyId;
+  const provider = getRazorpayProvider();
+  const mockMode = provider.isMock;
+  const keyId = mockMode ? null : (env.RAZORPAY_KEY_ID || null);
 
   // Reuse any active unexpired order so a team can never be double-charged.
+  // If we switched from mock mode to a real Razorpay provider, expire stale mock orders first.
   const activeOrder = await db.order.findFirst({
     where: {
       teamId: team.id,
@@ -79,7 +81,9 @@ export async function createOrReuseOrder(
   });
 
   if (activeOrder) {
-    if (!activeOrder.expiresAt || activeOrder.expiresAt.getTime() > now.getTime()) {
+    const isStaleMockOrder = !mockMode && activeOrder.razorpayOrderId.startsWith("order_mock_");
+    const isUnexpired = !activeOrder.expiresAt || activeOrder.expiresAt.getTime() > now.getTime();
+    if (!isStaleMockOrder && isUnexpired) {
       return {
         orderId: activeOrder.id,
         razorpayOrderId: activeOrder.razorpayOrderId,
@@ -93,7 +97,7 @@ export async function createOrReuseOrder(
       };
     }
 
-    // Active order expired without payment -> mark EXPIRED before creating a fresh one.
+    // Active order expired or came from mock mode -> mark EXPIRED before creating a fresh one.
     await db.order.update({
       where: { id: activeOrder.id },
       data: { status: OrderStatus.EXPIRED },
@@ -101,7 +105,7 @@ export async function createOrReuseOrder(
   }
 
   const receipt = `${team.code}-${Date.now().toString(36).toUpperCase()}`.slice(0, 40);
-  const providerOrder = await getRazorpayProvider().createOrder({
+  const providerOrder = await provider.createOrder({
     amountPaise: team.event.feePaise, // Strictly from DB
     currency: team.event.currency,
     receipt,
@@ -176,12 +180,15 @@ export async function createOrReuseOrder(
  * Instead checks the Razorpay API server-side for captured payments on the team's order
  * and returns the authoritative DB status (including whatsappCommunityUrl ONLY when PAID).
  */
+export type PaymentHintState = "paid" | "authorized_pending_capture" | "pending";
+
 export async function handlePaymentVerifyHint(
   teamId: string,
   session: AuthSession,
 ): Promise<{
   status: TeamStatus;
   paid: boolean;
+  paymentState: PaymentHintState;
   whatsappCommunityUrl: string | null;
 }> {
   await enforceRateLimit({
@@ -199,6 +206,8 @@ export async function handlePaymentVerifyHint(
   if (!team || team.leaderUserId !== session.userId) {
     throw new AppError(404, "TEAM_NOT_FOUND", "Team not found.");
   }
+
+  let sawAuthorizedUncaptured = false;
 
   if (team.status !== TeamStatus.PAID && team.status !== TeamStatus.ON_HOLD && team.status !== TeamStatus.REJECTED) {
     const activeOrder = await db.order.findFirst({
@@ -221,6 +230,8 @@ export async function handlePaymentVerifyHint(
           method: captured.method,
           verifiedVia: PaymentVerifiedVia.RECONCILIATION,
         });
+      } else if (payments.some((p) => p.status === "authorized")) {
+        sawAuthorizedUncaptured = true;
       }
     }
   }
@@ -231,10 +242,16 @@ export async function handlePaymentVerifyHint(
   });
 
   const paid = freshTeam.status === TeamStatus.PAID;
+  const paymentState: PaymentHintState = paid
+    ? "paid"
+    : sawAuthorizedUncaptured
+      ? "authorized_pending_capture"
+      : "pending";
   return {
     status: freshTeam.status,
     paid,
-    whatsappCommunityUrl: paid ? freshTeam.event.whatsappCommunityUrl : null,
+    paymentState,
+    whatsappCommunityUrl: paid ? sanitizeCommunityUrl(freshTeam.event.whatsappCommunityUrl) : null,
   };
 }
 

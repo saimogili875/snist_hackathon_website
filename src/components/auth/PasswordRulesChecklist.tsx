@@ -5,8 +5,8 @@ import { CheckCircle2, Circle } from "lucide-react";
 const PASSWORD_RULES = [
   {
     id: "length",
-    label: "4–8 characters",
-    test: (value: string) => value.length >= 4 && value.length <= 8,
+    label: "10–128 characters",
+    test: (value: string) => value.length >= 10 && value.length <= 128,
   },
   {
     id: "upper",

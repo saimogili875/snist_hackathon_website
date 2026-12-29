@@ -183,8 +183,8 @@ export function ForgotPasswordForm() {
               id="new-password"
               type="password"
               required
-              minLength={4}
-              maxLength={8}
+              minLength={10}
+              maxLength={128}
               autoComplete="new-password"
               aria-describedby="new-password-hint"
               value={newPassword}

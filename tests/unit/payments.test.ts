@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OrderStatus, TeamStatus } from "@prisma/client";
 import {
   detectPaymentMismatch,
@@ -14,6 +14,7 @@ import {
 } from "@/modules/payments/settlement";
 import { renderPaymentConfirmationEmail } from "@/providers/email/templates/branded";
 import { MockRazorpayProvider } from "@/providers/razorpay/mock.provider";
+import { RazorpayRestProvider } from "@/providers/razorpay/razorpay.provider";
 
 describe("payment state machine (monotonic / out-of-order safe)", () => {
   it("never moves PAID, ON_HOLD, REJECTED, or REFUNDED backwards on late failure", () => {
@@ -144,5 +145,46 @@ describe("payment mismatch detection & request validation", () => {
     });
     expect(withoutLink.html).not.toContain("Join WhatsApp Community");
     expect(withoutLink.html).not.toContain("REPLACE_ME_PLACEHOLDER");
+  });
+
+  it("reports provider mode accurately and blocks live keys outside production", async () => {
+    const mock = new MockRazorpayProvider("unit_secret");
+    expect(mock.isMock).toBe(true);
+    expect(mock.mode).toBe("mock");
+
+    expect(
+      () =>
+        new RazorpayRestProvider({
+          keyId: "rzp_live_1234567890",
+          keySecret: "sec",
+          webhookSecret: "wh",
+          allowLiveMode: false,
+        }),
+    ).toThrow("Live Mode keys are blocked");
+
+    expect(
+      () =>
+        new RazorpayRestProvider({
+          keyId: "bad_prefix_123",
+          keySecret: "sec",
+          webhookSecret: "wh",
+        }),
+    ).toThrow("Invalid Razorpay key ID prefix");
+
+    const testProvider = new RazorpayRestProvider({
+      keyId: "rzp_test_1234567890",
+      keySecret: "sec",
+      webhookSecret: "wh",
+    });
+    expect(testProvider.isMock).toBe(false);
+    expect(testProvider.mode).toBe("test");
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { description: "bad" } }), { status: 500 }),
+    );
+    await expect(
+      testProvider.createOrder({ amountPaise: 100000, currency: "INR", receipt: "RCPT-1" }),
+    ).rejects.toMatchObject({ statusCode: 502, code: "PAYMENT_PROVIDER_ERROR" });
+    fetchSpy.mockRestore();
   });
 });

@@ -22,7 +22,11 @@ export interface ProviderPayment {
   method?: string;
 }
 
+export type RazorpayProviderMode = "mock" | "test" | "live";
+
 export interface RazorpayProvider {
+  readonly isMock: boolean;
+  readonly mode: RazorpayProviderMode;
   createOrder(input: CreateOrderInput): Promise<ProviderOrder>;
   fetchOrderPayments(orderId: string): Promise<ProviderPayment[]>;
   verifyWebhookSignature(rawBody: string, signature: string): boolean;

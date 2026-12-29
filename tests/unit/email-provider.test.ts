@@ -5,6 +5,7 @@ import type { ServerEnv } from "@/lib/env";
 import { getEmailProvider, resetEmailProviderCache } from "@/providers/email";
 import { MockEmailProvider } from "@/providers/email/mock.provider";
 import { SmtpEmailProvider } from "@/providers/email/smtp.provider";
+import { renderPaymentConfirmationEmail } from "@/providers/email/templates/branded";
 
 function makeEnv(overrides: Partial<ServerEnv> = {}): ServerEnv {
   return {
@@ -163,5 +164,22 @@ describe("email provider selection and SMTP transport", () => {
       text: "Hello",
       headers: { "X-NS27-Dedupe-Key": "dedupe-1" },
     });
+  });
+
+  it("renders free-event confirmation email without Paid or amount text", () => {
+    const rendered = renderPaymentConfirmationEmail({
+      leadName: "Asha",
+      teamName: "Zero Fee Builders",
+      teamCode: "NS27-HK-9001",
+      eventName: "36-Hour National Hackathon",
+      isFree: true,
+      whatsappCommunityUrl: "https://chat.whatsapp.com/RealFreeGroup123",
+    });
+
+    expect(rendered.html).toContain("is confirmed.");
+    expect(rendered.html).toContain("https://chat.whatsapp.com/RealFreeGroup123");
+    expect(rendered.html).not.toMatch(/amount paid|₹0|INR 0|payment/i);
+    expect(rendered.text).not.toMatch(/amount paid|₹0|INR 0|payment/i);
+    expect(rendered.text).toContain("https://chat.whatsapp.com/RealFreeGroup123");
   });
 });

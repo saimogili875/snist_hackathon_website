@@ -25,15 +25,32 @@ interface RazorpayApiPayment {
 }
 
 export class RazorpayRestProvider implements RazorpayProvider {
+  readonly isMock = false;
+  readonly mode: "test" | "live";
   private readonly keyId: string;
   private readonly keySecret: string;
   private readonly webhookSecret: string;
   private readonly authHeader: string;
 
-  constructor(config: { keyId: string; keySecret: string; webhookSecret: string }) {
+  constructor(config: {
+    keyId: string;
+    keySecret: string;
+    webhookSecret: string;
+    allowLiveMode?: boolean;
+  }) {
     this.keyId = config.keyId;
     this.keySecret = config.keySecret;
     this.webhookSecret = config.webhookSecret;
+    if (this.keyId.startsWith("rzp_test_")) {
+      this.mode = "test";
+    } else if (this.keyId.startsWith("rzp_live_")) {
+      if (!config.allowLiveMode) {
+        throw new Error("Razorpay Live Mode keys are blocked outside production.");
+      }
+      this.mode = "live";
+    } else {
+      throw new Error("Invalid Razorpay key ID prefix. Expected rzp_test_ or rzp_live_.");
+    }
     this.authHeader = `Basic ${Buffer.from(`${this.keyId}:${this.keySecret}`).toString("base64")}`;
   }
 
@@ -51,6 +68,7 @@ export class RazorpayRestProvider implements RazorpayProvider {
         notes: input.notes ?? {},
       }),
       cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (!res.ok) {
@@ -73,6 +91,7 @@ export class RazorpayRestProvider implements RazorpayProvider {
       {
         headers: { Authorization: this.authHeader },
         cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
       },
     );
 

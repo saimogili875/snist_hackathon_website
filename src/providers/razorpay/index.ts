@@ -14,6 +14,7 @@ export function getRazorpayProvider(): RazorpayProvider {
       keyId: env.RAZORPAY_KEY_ID,
       keySecret: env.RAZORPAY_KEY_SECRET,
       webhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
+      allowLiveMode: env.NODE_ENV === "production",
     });
     return cachedProvider;
   }

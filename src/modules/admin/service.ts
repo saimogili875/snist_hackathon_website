@@ -269,6 +269,81 @@ export async function reissueTeamQr(params: {
   return { qrTokenId, purpose: params.purpose };
 }
 
+export async function updateAdminEventConfig(params: {
+  eventId: string;
+  feePaise?: number;
+  whatsappCommunityUrl?: string | null;
+  session: AuthSession;
+  ctx: RequestContext;
+}) {
+  const existing = await db.event.findUnique({
+    where: { id: params.eventId },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      feePaise: true,
+      currency: true,
+      whatsappCommunityUrl: true,
+    },
+  });
+  if (!existing) throw new AppError(404, "EVENT_NOT_FOUND", "Event not found.");
+
+  const nextUrl =
+    params.whatsappCommunityUrl === undefined
+      ? existing.whatsappCommunityUrl
+      : params.whatsappCommunityUrl === null || params.whatsappCommunityUrl === ""
+        ? null
+        : params.whatsappCommunityUrl.trim();
+
+  const nextFee = params.feePaise === undefined ? existing.feePaise : params.feePaise;
+
+  const updated = await db.$transaction(async (tx) => {
+    const row = await tx.event.update({
+      where: { id: existing.id },
+      data: {
+        feePaise: nextFee,
+        whatsappCommunityUrl: nextUrl,
+      },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        feePaise: true,
+        currency: true,
+        whatsappCommunityUrl: true,
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorUserId: params.session.userId,
+        actorRole: params.session.role,
+        action: "ADMIN_EVENT_UPDATED",
+        targetType: "Event",
+        targetId: row.id,
+        beforeJson: {
+          slug: existing.slug,
+          feePaise: existing.feePaise,
+          whatsappCommunityUrl: existing.whatsappCommunityUrl,
+        },
+        afterJson: {
+          slug: row.slug,
+          feePaise: row.feePaise,
+          whatsappCommunityUrl: row.whatsappCommunityUrl,
+        },
+        ip: params.ctx.ip,
+        userAgent: params.ctx.userAgent?.slice(0, 512),
+        requestId: params.ctx.requestId,
+      },
+    });
+
+    return row;
+  });
+
+  return updated;
+}
+
 export async function listAdminPayments() {
   const payments = await db.payment.findMany({
     take: 200,

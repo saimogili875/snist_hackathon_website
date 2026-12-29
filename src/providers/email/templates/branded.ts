@@ -73,14 +73,16 @@ export function renderPaymentConfirmationEmail(params: {
   teamName: string;
   teamCode: string;
   eventName: string;
-  amountFormatted: string;
+  amountFormatted?: string;
+  isFree?: boolean;
   whatsappCommunityUrl?: string | null;
 }) {
   const safeLead = escapeHtml(params.leadName);
   const safeTeam = escapeHtml(params.teamName);
   const safeCode = escapeHtml(params.teamCode);
   const safeEvent = escapeHtml(params.eventName);
-  const safeAmount = escapeHtml(params.amountFormatted);
+  const isFree = params.isFree === true;
+  const safeAmount = escapeHtml(params.amountFormatted ?? "");
   const safeCommunityUrl = params.whatsappCommunityUrl ? escapeHtml(params.whatsappCommunityUrl) : null;
 
   const communityHtml = safeCommunityUrl
@@ -95,19 +97,33 @@ export function renderPaymentConfirmationEmail(params: {
     ? `\nOfficial WhatsApp Community: ${params.whatsappCommunityUrl}\n`
     : "";
 
+  const introHtml = isFree
+    ? `Your team registration for <strong style="color:#E7C97C;">${safeEvent}</strong> is confirmed.`
+    : `Your payment has been verified and your team registration for <strong style="color:#E7C97C;">${safeEvent}</strong> is now confirmed.`;
+
+  const introText = isFree
+    ? `Your team registration for ${params.eventName} is confirmed.`
+    : `Your payment has been verified and your team registration for ${params.eventName} is confirmed.`;
+
+  const amountRowHtml = isFree
+    ? ""
+    : `<tr><td style="color:#9E9583;">Amount Paid</td><td><strong>${safeAmount}</strong></td></tr>`;
+
+  const amountLineText = isFree ? "" : `Amount Paid: ${params.amountFormatted ?? ""}\n`;
+
   return renderBrandedEmail({
     title: `Registration Confirmed — ${params.teamCode}`,
     bodyHtml: `
       <p style="margin:0 0 14px 0;color:#F2EDE1;">Hello ${safeLead},</p>
-      <p style="margin:0 0 16px 0;color:#C2B9A5;">Your payment has been verified and your team registration for <strong style="color:#E7C97C;">${safeEvent}</strong> is now confirmed.</p>
+      <p style="margin:0 0 16px 0;color:#C2B9A5;">${introHtml}</p>
       <table role="presentation" width="100%" cellspacing="0" cellpadding="8" style="margin:16px 0;background-color:#12110F;border:1px solid #29241B;font-size:13px;color:#F2EDE1;">
         <tr><td style="color:#9E9583;width:130px;">Team Name</td><td><strong>${safeTeam}</strong></td></tr>
         <tr><td style="color:#9E9583;">Team ID</td><td><strong style="color:#E7C97C;">${safeCode}</strong></td></tr>
-        <tr><td style="color:#9E9583;">Amount Paid</td><td><strong>${safeAmount}</strong></td></tr>
+        ${amountRowHtml}
       </table>
       ${communityHtml}
       <p style="margin:16px 0 0 0;color:#9E9583;font-size:12px;">You can also view your team QR and dashboard details by signing in on the NavaSrushti'27 portal.</p>
     `,
-    bodyText: `Hello ${params.leadName},\n\nYour payment has been verified and your team registration for ${params.eventName} is confirmed.\n\nTeam Name: ${params.teamName}\nTeam ID: ${params.teamCode}\nAmount Paid: ${params.amountFormatted}\n${communityText}\nSign in to the NavaSrushti'27 portal to view your dashboard and QR.`,
+    bodyText: `Hello ${params.leadName},\n\n${introText}\n\nTeam Name: ${params.teamName}\nTeam ID: ${params.teamCode}\n${amountLineText}${communityText}\nSign in to the NavaSrushti'27 portal to view your dashboard and QR.`,
   });
 }

@@ -26,6 +26,9 @@ interface SavedTeamSummary {
   feePaise: number;
   currency: string;
   memberCount: number;
+  isFree?: boolean;
+  confirmed?: boolean;
+  whatsappCommunityUrl?: string | null;
 }
 
 const emptyMember = (): MemberDraft => ({
@@ -273,8 +276,8 @@ export function RegisterForm({
                 id="lead-password"
                 type="password"
                 required
-                minLength={4}
-                maxLength={8}
+                minLength={10}
+                maxLength={128}
                 autoComplete="new-password"
                 aria-describedby="lead-password-hint"
                 value={password}

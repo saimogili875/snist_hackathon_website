@@ -19,6 +19,7 @@ import {
 } from "@/modules/auth/session";
 import type { RequestContext } from "@/modules/auth/service";
 import { issueOpaqueQrToken } from "@/modules/checkin/qr-token";
+import { ensureConfirmedTeamArtifacts, sanitizeCommunityUrl } from "@/modules/payments/settlement";
 import { allocateTeamCode } from "@/modules/teams/code-gen";
 import type { RegisterTeamInput } from "@/modules/teams/schemas";
 
@@ -33,7 +34,10 @@ export interface RegisterTeamResult {
     feePaise: number;
     currency: string;
     memberCount: number;
-    paymentReady: true;
+    paymentReady: boolean;
+    isFree: boolean;
+    confirmed: boolean;
+    whatsappCommunityUrl: string | null;
   };
   session?: { rawToken: string; expiresAt: Date };
   user: { id: string; email: string; role: UserRole };
@@ -129,6 +133,7 @@ export async function registerTeam(
     user: { id: string; email: string; role: UserRole };
     isNewUser: boolean;
     team: { id: string; code: string; name: string; status: TeamStatus };
+    isFreeEvent: boolean;
   };
 
   try {
@@ -166,7 +171,7 @@ export async function registerTeam(
           throw new AppError(
             400,
             "PASSWORD_REQUIRED",
-            "Please set a password (4–8 characters with uppercase, lowercase, number, and special character) for the team-lead account.",
+            "Please set a password (10–128 characters with uppercase, lowercase, number, and special character) for the team-lead account.",
           );
         }
         const created = await tx.user.create({
@@ -200,6 +205,7 @@ export async function registerTeam(
       }
 
       const code = await allocateTeamCode(tx, event.id, event.codePrefix);
+      const isFreeEvent = event.feePaise <= 0;
 
       const team = await tx.team.create({
         data: {
@@ -207,7 +213,8 @@ export async function registerTeam(
           leaderUserId: user.id,
           code,
           name: trimmedTeamName,
-          status: TeamStatus.INCOMPLETE, // Hardcoded; only server-verified payment sets PAID.
+          // Server-authoritative: free events confirm immediately; paid events wait for verified webhook/reconciliation.
+          status: isFreeEvent ? TeamStatus.PAID : TeamStatus.INCOMPLETE,
         },
         select: { id: true, code: true, name: true, status: true },
       });
@@ -226,7 +233,7 @@ export async function registerTeam(
               rollNumber: m.rollNumber.trim(),
               isLead: m.isLead,
             },
-            select: { id: true, isLead: true },
+            select: { id: true, name: true, email: true, isLead: true },
           }),
         ),
       );
@@ -318,6 +325,7 @@ export async function registerTeam(
             code: team.code,
             eventSlug: event.slug,
             status: team.status,
+            isFree: isFreeEvent,
             memberCount: createdMembers.length,
             whatsappOptIn: input.whatsappOptIn,
           },
@@ -327,7 +335,41 @@ export async function registerTeam(
         },
       });
 
-      return { user, isNewUser, team };
+      if (isFreeEvent) {
+        await ensureConfirmedTeamArtifacts(tx, {
+          teamId: team.id,
+          eventId: event.id,
+          leaderUserId: user.id,
+          teamName: team.name,
+          teamCode: team.code,
+          eventName: event.name,
+          whatsappCommunityUrl: event.whatsappCommunityUrl,
+          lead: leadMember,
+          isFree: true,
+        });
+
+        await tx.auditLog.create({
+          data: {
+            actorUserId: user.id,
+            actorRole: user.role,
+            action: "FREE_TEAM_CONFIRMED",
+            targetType: "Team",
+            targetId: team.id,
+            afterJson: {
+              code: team.code,
+              eventSlug: event.slug,
+              status: TeamStatus.PAID,
+              isFree: true,
+              source: "REGISTRATION",
+            },
+            ip: ctx.ip,
+            userAgent: ctx.userAgent?.slice(0, 512),
+            requestId: ctx.requestId,
+          },
+        });
+      }
+
+      return { user, isNewUser, team, isFreeEvent };
     });
   } catch (err) {
     const mapped = mapPrismaUniqueError(err);
@@ -365,7 +407,12 @@ export async function registerTeam(
       feePaise: event.feePaise,
       currency: event.currency,
       memberCount: input.members.length,
-      paymentReady: true,
+      paymentReady: !txResult.isFreeEvent,
+      isFree: txResult.isFreeEvent,
+      confirmed: txResult.isFreeEvent,
+      whatsappCommunityUrl: txResult.isFreeEvent
+        ? sanitizeCommunityUrl(event.whatsappCommunityUrl)
+        : null,
     },
     session: rotatedSession,
     user: txResult.user,

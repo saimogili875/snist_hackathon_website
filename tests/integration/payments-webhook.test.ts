@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EventType, OrderStatus, PaymentStatus, PrismaClient, TeamStatus, UserRole } from "@prisma/client";
 import crypto from "node:crypto";
+import type { RazorpayProvider } from "@/providers/razorpay/interface";
 import { MockRazorpayProvider } from "@/providers/razorpay/mock.provider";
 import { setRazorpayProviderForTest } from "@/providers/razorpay";
 import { createOrReuseOrder, handlePaymentVerifyHint } from "@/modules/payments/service";
@@ -17,9 +18,13 @@ describe.skipIf(!hasDb)("Payments, forged/replayed/out-of-order webhooks & recon
   });
   const mockRzp = new MockRazorpayProvider("test_wh_secret_2027");
   const suffix = crypto.randomBytes(4).toString("hex");
+  const realCommunityUrl = "https://chat.whatsapp.com/PayTestOfficialGroup27";
   let userId = "";
   let teamId = "";
   let team2Id = "";
+  let team3Id = "";
+  let hackEventId = "";
+  let originalHackUrl: string | null = null;
   let eventFee = 100000;
   let session: AuthSession;
 
@@ -28,7 +33,13 @@ describe.skipIf(!hasDb)("Payments, forged/replayed/out-of-order webhooks & recon
   beforeAll(async () => {
     setRazorpayProviderForTest(mockRzp);
     const event = await prisma.event.findUniqueOrThrow({ where: { type: EventType.HACKATHON } });
+    hackEventId = event.id;
+    originalHackUrl = event.whatsappCommunityUrl;
     eventFee = event.feePaise > 0 ? event.feePaise : 100000;
+    await prisma.event.update({
+      where: { id: event.id },
+      data: { whatsappCommunityUrl: realCommunityUrl },
+    });
 
     const user = await prisma.user.create({
       data: { email: `pay-${suffix}@test.local`, role: UserRole.STUDENT },
@@ -65,14 +76,32 @@ describe.skipIf(!hasDb)("Payments, forged/replayed/out-of-order webhooks & recon
       },
     });
     team2Id = t2.id;
+
+    const u3 = await prisma.user.create({
+      data: { email: `pay3-${suffix}@test.local`, role: UserRole.STUDENT },
+    });
+    const t3 = await prisma.team.create({
+      data: {
+        eventId: event.id,
+        leaderUserId: u3.id,
+        code: `NS27-HK-R${suffix}`,
+        name: `PayRetry-${suffix}`,
+        status: TeamStatus.INCOMPLETE,
+      },
+    });
+    team3Id = t3.id;
   });
 
   afterAll(async () => {
     setRazorpayProviderForTest(null);
-    await prisma.payment.deleteMany({ where: { teamId: { in: [teamId, team2Id] } } });
-    await prisma.order.deleteMany({ where: { teamId: { in: [teamId, team2Id] } } });
-    await prisma.qrToken.deleteMany({ where: { teamId: { in: [teamId, team2Id] } } });
-    await prisma.team.deleteMany({ where: { id: { in: [teamId, team2Id] } } });
+    await prisma.event.update({
+      where: { id: hackEventId },
+      data: { whatsappCommunityUrl: originalHackUrl },
+    });
+    await prisma.payment.deleteMany({ where: { teamId: { in: [teamId, team2Id, team3Id] } } });
+    await prisma.order.deleteMany({ where: { teamId: { in: [teamId, team2Id, team3Id] } } });
+    await prisma.qrToken.deleteMany({ where: { teamId: { in: [teamId, team2Id, team3Id] } } });
+    await prisma.team.deleteMany({ where: { id: { in: [teamId, team2Id, team3Id] } } });
     await prisma.user.deleteMany({ where: { id: userId } });
     await prisma.$disconnect();
   });
@@ -158,6 +187,32 @@ describe.skipIf(!hasDb)("Payments, forged/replayed/out-of-order webhooks & recon
     });
     expect(replay.duplicate).toBe(true);
 
+    // 4b. order.paid with a different event ID for the same payment ID settles only once
+    const orderPaidBody = JSON.stringify({
+      event: "order.paid",
+      payload: {
+        payment: {
+          entity: {
+            id: `pay_good_${suffix}`,
+            order_id: o1.razorpayOrderId,
+            amount: o1.amountPaise,
+            currency: o1.currency,
+            status: "captured",
+            method: "upi",
+          },
+        },
+      },
+    });
+    await processRazorpayWebhook({
+      rawBody: orderPaidBody,
+      signature: mockRzp.signWebhookBody(orderPaidBody),
+      eventIdHeader: `evt_order_paid_${suffix}`,
+    });
+    const capturedRows = await prisma.payment.count({
+      where: { teamId, status: PaymentStatus.CAPTURED },
+    });
+    expect(capturedRows).toBe(1);
+
     // 5. Out-of-order payment.failed after PAID -> team remains PAID
     const lateFailBody = JSON.stringify({
       event: "payment.failed",
@@ -187,10 +242,89 @@ describe.skipIf(!hasDb)("Payments, forged/replayed/out-of-order webhooks & recon
       code: "ALREADY_PAID",
     });
 
-    // 7. Browser hint now returns paid=true and WhatsApp URL
+    // 7. Browser hint now returns paid=true, paymentState=paid, and real WhatsApp URL
     const hintAfter = await handlePaymentVerifyHint(teamId, session);
     expect(hintAfter.paid).toBe(true);
-    expect(hintAfter.whatsappCommunityUrl).toBeTruthy();
+    expect(hintAfter.paymentState).toBe("paid");
+    expect(hintAfter.whatsappCommunityUrl).toBe(realCommunityUrl);
+
+    // 7b. Authorized-but-uncaptured payment does NOT mark team PAID
+    const t3Team = await prisma.team.findUniqueOrThrow({ where: { id: team3Id } });
+    const t3Session: AuthSession = {
+      sessionId: crypto.randomUUID(),
+      userId: t3Team.leaderUserId,
+      email: `pay3-${suffix}@test.local`,
+      role: UserRole.STUDENT,
+      csrfSecret: "csrf",
+      expiresAt: new Date(Date.now() + 3600_000),
+    };
+    const t3MockOrder = await createOrReuseOrder(team3Id, t3Session, ctx);
+    expect(t3MockOrder.mockMode).toBe(true);
+    mockRzp.seedMockPayment({
+      id: `pay_auth_${suffix}`,
+      orderId: t3MockOrder.razorpayOrderId,
+      amountPaise: t3MockOrder.amountPaise,
+      currency: t3MockOrder.currency,
+      status: "authorized",
+    });
+    const hintAuth = await handlePaymentVerifyHint(team3Id, t3Session);
+    expect(hintAuth.paid).toBe(false);
+    expect(hintAuth.paymentState).toBe("authorized_pending_capture");
+    expect(hintAuth.whatsappCommunityUrl).toBeNull();
+
+    // 7c. Switching from mock to non-mock provider expires stale order_mock_* and creates fresh order
+    const fakeTestProvider: RazorpayProvider = {
+      isMock: false,
+      mode: "test",
+      async createOrder(input) {
+        return {
+          id: `order_real_${suffix}`,
+          amountPaise: input.amountPaise,
+          currency: input.currency,
+          receipt: input.receipt,
+          status: "created",
+        };
+      },
+      async fetchOrderPayments() {
+        return [];
+      },
+      verifyWebhookSignature(rawBody, signature) {
+        return mockRzp.verifyWebhookSignature(rawBody, signature);
+      },
+    };
+    setRazorpayProviderForTest(fakeTestProvider);
+    const t3RealOrder = await createOrReuseOrder(team3Id, t3Session, ctx);
+    expect(t3RealOrder.reused).toBe(false);
+    expect(t3RealOrder.razorpayOrderId).toBe(`order_real_${suffix}`);
+    expect(t3RealOrder.mockMode).toBe(false);
+    const expiredMock = await prisma.order.findUniqueOrThrow({ where: { id: t3MockOrder.orderId } });
+    expect(expiredMock.status).toBe(OrderStatus.EXPIRED);
+
+    // 7d. payment.failed webhook moves PAYMENT_PENDING -> INCOMPLETE and allows retry
+    const failBody = JSON.stringify({
+      event: "payment.failed",
+      payload: {
+        payment: {
+          entity: {
+            id: `pay_fail3_${suffix}`,
+            order_id: t3RealOrder.razorpayOrderId,
+            amount: t3RealOrder.amountPaise,
+            currency: t3RealOrder.currency,
+            status: "failed",
+          },
+        },
+      },
+    });
+    await processRazorpayWebhook({
+      rawBody: failBody,
+      signature: mockRzp.signWebhookBody(failBody),
+      eventIdHeader: `evt_fail3_${suffix}`,
+    });
+    const t3AfterFail = await prisma.team.findUniqueOrThrow({ where: { id: team3Id } });
+    const t3OrderAfterFail = await prisma.order.findUniqueOrThrow({ where: { id: t3RealOrder.orderId } });
+    expect(t3AfterFail.status).toBe(TeamStatus.INCOMPLETE);
+    expect(t3OrderAfterFail.status).toBe(OrderStatus.FAILED);
+    setRazorpayProviderForTest(mockRzp);
 
     // 8. Reconciliation catches missed webhook on team2
     const t2Order = await createOrReuseOrder(team2Id, session, ctx);

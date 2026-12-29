@@ -18,31 +18,30 @@ import { CircuitTreeEmblem } from "@/components/brand/CircuitTreeEmblem";
 import { QrDisplay } from "@/components/ui/QrDisplay";
 import { SignOutButton } from "@/components/ui/SignOutButton";
 import { AskDoubtWidget } from "@/components/chatbot/AskDoubtWidget";
-
-// EXACT 15-section order mandated by docs/SPEC.md
-const HACKATHON_SECTIONS = [
-  { id: "sec-1-team", label: "1. Team Details" },
-  { id: "sec-2-status", label: "2. Registration Status" },
-  { id: "sec-3-desk-qr", label: "3. Registration Desk Team QR" },
-  { id: "sec-4-problems", label: "4. Problem Statements & Themes" },
-  { id: "sec-5-schedule", label: "5. Event Schedule" },
-  { id: "sec-6-countdown", label: "6. Countdown Checkpoints" },
-  { id: "sec-7-submissions", label: "7. Submissions" },
-  { id: "sec-8-mentor", label: "8. Mentor Allotted" },
-  { id: "sec-9-food-qr", label: "9. Food Coupons QR" },
-  { id: "sec-10-venue", label: "10. Venue & Hall Allotment" },
-  { id: "sec-11-announcements", label: "11. Live Announcements" },
-  { id: "sec-12-doubt", label: "12. Ask a Doubt" },
-  { id: "sec-13-rules", label: "13. Rules & Code of Conduct" },
-  { id: "sec-14-certificate", label: "14. Certificate" },
-  { id: "sec-15-feedback", label: "15. Feedback" },
-] as const;
+import {
+  RazorpayCheckoutButton,
+  checkServerPaymentStatus,
+} from "@/components/payments/RazorpayCheckoutButton";
+import {
+  HACKATHON_SECTIONS,
+  HACKATHON_TABS,
+  type HackathonSectionDef,
+  type HackathonTabId,
+} from "@/components/hackathon/sections";
 
 export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload }) {
   const [data, setData] = useState<TeamDashboardPayload>(initial);
+  const [activeTab, setActiveTab] = useState<HackathonTabId>("overview");
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const navigateToSection = useCallback((sec: HackathonSectionDef) => {
+    setActiveTab(sec.tab);
+    requestAnimationFrame(() => {
+      document.getElementById(sec.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }, []);
 
   // Submission draft
   const [subType, setSubType] = useState<"IDEA" | "PPT" | "GITHUB" | "DEMO">("IDEA");
@@ -52,6 +51,8 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
   const [subFile, setSubFile] = useState<File | null>(null);
 
   const isPaid = data.team.status === "PAID";
+  const isFree = data.event.feePaise <= 0;
+  const leadMember = data.members.find((m) => m.isLead);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -78,21 +79,22 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
     return () => clearInterval(timer);
   }, [refresh]);
 
-  async function handlePayNow() {
+  async function handleCheckPaymentStatus() {
     setFeedback(null);
     setBusy(true);
     try {
-      const res = await apiPostJson<{ order?: { razorpayOrderId: string; amountPaise: number }; error?: { message?: string } }>(
-        "/api/payments/orders",
-        { teamId: data.team.id },
-      );
-      if (!res.ok) {
-        setFeedback({ kind: "err", text: res.data.error?.message ?? "Unable to create payment order." });
+      const { ok, data: hint } = await checkServerPaymentStatus(data.team.id);
+      if (!ok) {
+        setFeedback({ kind: "err", text: hint.error?.message ?? "Unable to check payment status." });
         return;
       }
       setFeedback({
-        kind: "ok",
-        text: `Order ${res.data.order?.razorpayOrderId ?? ""} ready. Payment confirms automatically after server-verified webhook.`,
+        kind: hint.paid ? "ok" : "err",
+        text: hint.paid
+          ? "Payment verified on the server. Registration confirmed."
+          : hint.paymentState === "authorized_pending_capture"
+            ? "Payment is authorized and awaiting capture confirmation."
+            : "No captured payment verified yet.",
       });
       await refresh();
     } finally {
@@ -194,16 +196,25 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
 
         <nav aria-label="Hackathon sections" className="flex-1 overflow-y-auto px-3 py-4">
           <ol className="space-y-1 text-xs">
-            {HACKATHON_SECTIONS.map((sec) => (
-              <li key={sec.id}>
-                <a
-                  href={`#${sec.id}`}
-                  className="block rounded-sm px-3 py-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--gold-bright)]"
-                >
-                  {sec.label}
-                </a>
-              </li>
-            ))}
+            {HACKATHON_SECTIONS.map((sec) => {
+              const isInActiveTab = sec.tab === activeTab;
+              return (
+                <li key={sec.id}>
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection(sec)}
+                    aria-current={isInActiveTab ? "true" : undefined}
+                    className={`block w-full rounded-sm px-3 py-2 text-left transition-colors ${
+                      isInActiveTab
+                        ? "bg-[#D4AF5A]/15 font-medium text-[var(--gold-bright)]"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--gold-bright)]"
+                    }`}
+                  >
+                    {sec.label}
+                  </button>
+                </li>
+              );
+            })}
           </ol>
         </nav>
 
@@ -261,6 +272,40 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
             </div>
           )}
 
+          {/* Tab Bar (mirrors Ideathon tabbed navigation while preserving exact SPEC 1–15 order) */}
+          <div
+            role="tablist"
+            aria-label="Hackathon dashboard tabs"
+            className="flex gap-2 overflow-x-auto border-b border-[var(--border-subtle)] pb-3"
+          >
+            {HACKATHON_TABS.map((tab) => {
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={`panel-${tab.id}`}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`shrink-0 rounded-sm border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                    selected
+                      ? "border-[var(--gold)] bg-[var(--gold)] text-black"
+                      : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--gold)] hover:text-[var(--gold-bright)]"
+                  }`}
+                >
+                  {tab.label}
+                  <span className={`ml-1.5 font-mono text-[10px] ${selected ? "text-black/75" : "text-[var(--text-muted)]"}`}>
+                    ({tab.rangeLabel})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeTab === "overview" && (
+            <div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" className="space-y-8">
           {/* 1. Team Details */}
           <section id="sec-1-team" className="editorial-card rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
             <h2 className="font-brand text-2xl font-semibold text-[var(--gold)]">1. Team Details</h2>
@@ -306,33 +351,48 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
                       : "border-[var(--mustard)] bg-[#B58E38]/15 text-[var(--mustard-text)]"
                 }`}>
                   {isPaid ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />}
-                  {isPaid ? "Confirmed (Paid)" : data.team.status === "PAYMENT_PENDING" ? "Incomplete — Payment Pending" : data.team.status}
+                  {isPaid ? (isFree ? "Confirmed" : "Confirmed (Paid)") : data.team.status === "PAYMENT_PENDING" ? "Incomplete — Payment Pending" : data.team.status}
                 </p>
                 {data.team.statusReason && (
                   <p className="mt-2 text-sm text-[var(--maroon-text)]">Reason: {data.team.statusReason}</p>
                 )}
-                <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                  Registration fee: <strong>{data.event.currency} {(data.event.feePaise / 100).toLocaleString("en-IN")}</strong>
-                </p>
+                {!isFree && (
+                  <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                    Registration fee: <strong>{data.event.currency} {(data.event.feePaise / 100).toLocaleString("en-IN")}</strong>
+                  </p>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-2.5">
-                {!isPaid && data.event.feePaise <= 0 && (
-                  <span className="inline-flex min-h-[42px] items-center rounded-sm border border-[var(--emerald)] bg-[#3D6E52]/15 px-4 text-xs font-semibold text-[var(--emerald-text)]">
-                    No payment required (Free &mdash; &#8377;0)
-                  </span>
+                {!isPaid && !isFree && data.team.status !== "ON_HOLD" && data.team.status !== "REJECTED" && (
+                  <>
+                    <RazorpayCheckoutButton
+                      teamId={data.team.id}
+                      teamCode={data.team.code}
+                      eventName={data.event.name}
+                      label="Pay Now (Razorpay)"
+                      disabled={busy}
+                      prefill={
+                        leadMember
+                          ? { name: leadMember.name, email: leadMember.email, contact: leadMember.phoneE164 }
+                          : undefined
+                      }
+                      className="inline-flex min-h-[42px] items-center rounded-sm bg-[var(--gold)] px-5 text-sm font-semibold text-black hover:bg-[var(--gold-bright)] disabled:opacity-60"
+                      onFeedback={(f) => setFeedback({ kind: f.kind === "err" ? "err" : "ok", text: f.text })}
+                      onStatusUpdate={() => void refresh()}
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleCheckPaymentStatus()}
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm border border-[var(--border-default)] px-4 text-sm text-[var(--text-primary)] hover:border-[var(--gold)] disabled:opacity-60"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Refresh Status
+                    </button>
+                  </>
                 )}
-                {!isPaid && data.event.feePaise > 0 && data.team.status !== "ON_HOLD" && data.team.status !== "REJECTED" && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handlePayNow()}
-                    className="inline-flex min-h-[42px] items-center rounded-sm bg-[var(--gold)] px-5 text-sm font-semibold text-black hover:bg-[var(--gold-bright)] disabled:opacity-60"
-                  >
-                    Pay Now (Razorpay)
-                  </button>
-                )}
-                {isPaid && (
+                {isPaid && !isFree && (
                   <a
                     href={`/api/teams/${data.team.id}/receipt`}
                     target="_blank"
@@ -356,12 +416,14 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
                   Join Official Hackathon WhatsApp Community &rarr;
                 </a>
               </div>
-            ) : (
+            ) : !isPaid ? (
               <p className="mt-4 inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                WhatsApp community link unlocks only after server-verified payment.
+                {isFree
+                  ? "WhatsApp community link unlocks once your registration is confirmed."
+                  : "WhatsApp community link unlocks only after server-verified payment."}
               </p>
-            )}
+            ) : null}
           </section>
 
           {/* 3. Registration Desk Team QR (DB Toggle) */}
@@ -381,7 +443,11 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
               </>
             )}
           </section>
+            </div>
+          )}
 
+          {activeTab === "problems-schedule" && (
+            <div id="panel-problems-schedule" role="tabpanel" aria-labelledby="tab-problems-schedule" className="space-y-8">
           {/* 4. Problem Statements & Themes */}
           <section id="sec-4-problems" className="editorial-card rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
             <h2 className="font-brand text-2xl font-semibold text-[var(--gold)]">4. Problem Statements &amp; Themes</h2>
@@ -415,7 +481,7 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
                           onClick={() => void handleLockProblem(p.id)}
                           className="rounded-sm border border-[var(--gold)] px-3 py-1.5 text-xs font-semibold text-[var(--gold)] hover:bg-[#D4AF5A]/10 disabled:opacity-40 disabled:cursor-not-allowed"
                         >
-                          {p.isFull ? "Full" : locked ? "Already Locked" : !isPaid ? "Pay First" : "Select & Lock"}
+                          {p.isFull ? "Full" : locked ? "Already Locked" : !isPaid ? (isFree ? "Confirm First" : "Pay First") : "Select & Lock"}
                         </button>
                       )}
                     </div>
@@ -464,7 +530,11 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
               </ul>
             )}
           </section>
+            </div>
+          )}
 
+          {activeTab === "submissions-venue" && (
+            <div id="panel-submissions-venue" role="tabpanel" aria-labelledby="tab-submissions-venue" className="space-y-8">
           {/* 7. Submissions (idea, PPT, GitHub, demo) */}
           <section id="sec-7-submissions" className="editorial-card rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
             <h2 className="font-brand text-2xl font-semibold text-[var(--gold)]">7. Submissions</h2>
@@ -587,7 +657,7 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
               purpose="food"
               label={`Food Coupons QR for ${data.team.code}`}
               unlocked={isPaid}
-              lockedMessage="Food Coupons QR unlocks after server-verified payment."
+              lockedMessage={isFree ? "Food Coupons QR unlocks once registration is confirmed." : "Food Coupons QR unlocks after server-verified payment."}
             />
           </section>
 
@@ -606,7 +676,11 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
               </div>
             )}
           </section>
+            </div>
+          )}
 
+          {activeTab === "updates-doubt" && (
+            <div id="panel-updates-doubt" role="tabpanel" aria-labelledby="tab-updates-doubt" className="space-y-8">
           {/* 11. Live Announcements (DB Toggle) */}
           <section id="sec-11-announcements" className="editorial-card rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
             <h2 className="font-brand text-2xl font-semibold text-[var(--gold)]">11. Live Announcements</h2>
@@ -645,7 +719,11 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
             </div>
             <AskDoubtWidget enabled={data.help.chatbotEnabled} />
           </section>
+            </div>
+          )}
 
+          {activeTab === "rules-wrapup" && (
+            <div id="panel-rules-wrapup" role="tabpanel" aria-labelledby="tab-rules-wrapup" className="space-y-8">
           {/* 13. Rules & Code of Conduct */}
           <section id="sec-13-rules" className="editorial-card rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
             <h2 className="font-brand text-2xl font-semibold text-[var(--gold)]">13. Rules &amp; Code of Conduct</h2>
@@ -678,6 +756,8 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
                 : `Coming Soon — ${feedbackFlag?.comingSoonMessage ?? "Feedback opens at the conclusion of the hackathon."}`}
             </p>
           </section>
+            </div>
+          )}
         </div>
       </main>
     </div>
