@@ -242,11 +242,22 @@ export function RegisterForm({
                     <span className="block text-xs text-[var(--text-muted)]">
                       {slug === "ideathon" ? "19 Feb 2027" : "27–28 Feb 2027"}
                     </span>
+                    {slug === "ideathon" && (
+                      <span className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--teal-text)]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--teal-text)]" aria-hidden="true" />
+                        Only for SNIST Students
+                      </span>
+                    )}
                   </span>
                 </label>
               );
             })}
           </div>
+          {eventSlug === "ideathon" && (
+            <p className="mt-3 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/10 px-3.5 py-2 text-xs font-medium text-[var(--teal-text)]">
+              Note: Ideathon registration is exclusively for SNIST students.
+            </p>
+          )}
         </fieldset>
 
         {/* Team Info */}
