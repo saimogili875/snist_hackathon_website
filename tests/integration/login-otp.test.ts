@@ -90,7 +90,7 @@ describe.skipIf(!hasDb)("Team-leader LOGIN_OTP authentication (PostgreSQL)", () 
 
     expect(rUnreg.message).toBe(rStudent.message);
     expect(rAdmin.message).toBe(rStudent.message);
-    expect(rUnreg.cooldownSeconds).toBe(60);
+    expect(rUnreg.cooldownSeconds).toBe(90);
 
     const outbox = getMockEmailOutbox();
     expect(outbox.some((m) => m.to === unregisteredEmail)).toBe(false);
@@ -98,10 +98,13 @@ describe.skipIf(!hasDb)("Team-leader LOGIN_OTP authentication (PostgreSQL)", () 
     const studentMail = outbox.find((m) => m.to === studentEmail);
     expect(studentMail).toBeDefined();
 
-    // Resend cooldown must block immediate second send for the student
+    // Resend cooldown must block immediate second send for the student with retryAfterSeconds
     await expect(
       sendOtpForPurpose({ email: studentEmail, purpose: OtpPurpose.LOGIN_OTP }, ctx),
-    ).rejects.toThrow("Please wait before requesting another verification code.");
+    ).rejects.toMatchObject({
+      code: "OTP_COOLDOWN",
+      retryAfterSeconds: expect.any(Number),
+    });
   });
 
   it("enforces 5 max attempts, one-time use, student-only access, and creates a new session", async () => {

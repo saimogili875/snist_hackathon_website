@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { apiPostJson } from "@/lib/client-csrf";
@@ -17,26 +17,45 @@ export function ForgotPasswordForm() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
 
-  async function sendResetOtp(e: React.FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  async function requestResetOtp() {
     setError(null);
     setMessage(null);
     setLoading(true);
     try {
-      const res = await apiPostJson<{ message?: string; error?: { message?: string } }>(
-        "/api/auth/otp/send",
-        { email, purpose: "PASSWORD_RESET" },
-      );
+      const res = await apiPostJson<{
+        message?: string;
+        cooldownSeconds?: number;
+        error?: { code?: string; message?: string; retryAfterSeconds?: number };
+      }>("/api/auth/otp/send", { email, purpose: "PASSWORD_RESET" });
       if (!res.ok) {
+        if (res.data.error?.code === "OTP_COOLDOWN") {
+          setCooldown(res.data.error.retryAfterSeconds ?? 90);
+          setStep("VERIFY");
+        }
         setError(res.data.error?.message ?? "Could not process request.");
         return;
       }
+      setCooldown(res.data.cooldownSeconds ?? 90);
       setMessage(res.data.message ?? "If an account exists for that email, a code has been sent.");
       setStep("VERIFY");
+    } catch {
+      setError("Network error while requesting verification code. Please try again.");
     } finally {
       setLoading(false);
     }
+  }
+
+  async function sendResetOtp(e: React.FormEvent) {
+    e.preventDefault();
+    await requestResetOtp();
   }
 
   async function verifyResetOtp(e: React.FormEvent) {
@@ -54,6 +73,8 @@ export function ForgotPasswordForm() {
       }
       setVerificationToken(res.data.verificationToken);
       setStep("RESET");
+    } catch {
+      setError("Network error while verifying code. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -74,6 +95,8 @@ export function ForgotPasswordForm() {
       }
       setMessage(res.data.message ?? "Password updated. You can now sign in.");
       setStep("DONE");
+    } catch {
+      setError("Network error while updating password. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -166,6 +189,14 @@ export function ForgotPasswordForm() {
             className="min-h-[44px] w-full rounded-sm border border-[var(--gold)] bg-[var(--gold)] px-5 text-sm font-semibold text-black hover:bg-[var(--gold-bright)] disabled:opacity-60"
           >
             {loading ? "Verifying..." : "Verify Code"}
+          </button>
+          <button
+            type="button"
+            disabled={loading || cooldown > 0}
+            onClick={() => void requestResetOtp()}
+            className="min-h-[40px] w-full rounded-sm border border-[var(--border-default)] bg-transparent px-4 text-xs font-medium text-[var(--gold)] hover:border-[var(--gold)] disabled:opacity-50"
+          >
+            {cooldown > 0 ? `Resend OTP (${cooldown}s)` : "Resend OTP"}
           </button>
         </form>
       )}

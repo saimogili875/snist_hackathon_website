@@ -93,7 +93,7 @@ export function PostSavePaymentPanel({
         {isFree && paid ? (
           <>
             <strong>{team.name}</strong> is confirmed for <strong>{team.eventName}</strong>{" "}
-            ({team.memberCount} members). A confirmation email has been sent to the team lead.
+            ({team.memberCount} members). A confirmation email will be sent shortly to the team lead.
           </>
         ) : (
           <>

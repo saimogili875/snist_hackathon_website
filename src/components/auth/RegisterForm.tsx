@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Plus, Trash2, Lock } from "lucide-react";
 import { apiPostJson } from "@/lib/client-csrf";
@@ -65,6 +65,13 @@ export function RegisterForm({
   const [verificationToken, setVerificationToken] = useState<string | null>(null);
   const [otpStatus, setOtpStatus] = useState<string | null>(null);
   const [otpBusy, setOtpBusy] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [otpCooldown]);
 
   const [error, setError] = useState<string | null>(
     reason === "not_registered"
@@ -104,16 +111,24 @@ export function RegisterForm({
     }
     setOtpBusy(true);
     try {
-      const res = await apiPostJson<{ message?: string; error?: { message?: string } }>(
-        "/api/auth/otp/send",
-        { email: leadEmail, purpose: "LEAD_EMAIL_VERIFY" },
-      );
+      const res = await apiPostJson<{
+        message?: string;
+        cooldownSeconds?: number;
+        error?: { code?: string; message?: string; retryAfterSeconds?: number };
+      }>("/api/auth/otp/send", { email: leadEmail, purpose: "LEAD_EMAIL_VERIFY" });
       if (!res.ok) {
+        if (res.data.error?.code === "OTP_COOLDOWN") {
+          setOtpSent(true);
+          setOtpCooldown(res.data.error.retryAfterSeconds ?? 90);
+        }
         setError(res.data.error?.message ?? "Could not send verification code.");
         return;
       }
       setOtpSent(true);
+      setOtpCooldown(res.data.cooldownSeconds ?? 90);
       setOtpStatus(res.data.message ?? "Verification code sent to the team-lead email.");
+    } catch {
+      setError("Network error while requesting verification code. Please try again.");
     } finally {
       setOtpBusy(false);
     }
@@ -134,6 +149,8 @@ export function RegisterForm({
       }
       setVerificationToken(res.data.verificationToken);
       setOtpStatus("Team-lead email verified.");
+    } catch {
+      setError("Network error while verifying code. Please try again.");
     } finally {
       setOtpBusy(false);
     }
@@ -164,12 +181,18 @@ export function RegisterForm({
         emailUpdatesOptIn: true,
       };
 
-      const res = await apiPostJson<{ team?: SavedTeamSummary; error?: { message?: string } }>(
-        "/api/auth/register",
-        payload,
-      );
+      const res = await apiPostJson<{
+        team?: SavedTeamSummary;
+        error?: { code?: string; message?: string };
+      }>("/api/auth/register", payload);
 
       if (!res.ok || !res.data.team) {
+        if (res.data.error?.code === "INVALID_VERIFICATION") {
+          setVerificationToken(null);
+          setOtpSent(false);
+          setOtpCode("");
+          setOtpStatus(null);
+        }
         setError(res.data.error?.message ?? "Could not save team registration.");
         return;
       }
@@ -451,27 +474,50 @@ export function RegisterForm({
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      disabled={otpBusy || Boolean(verificationToken)}
+                      disabled={otpBusy || Boolean(verificationToken) || otpCooldown > 0}
                       onClick={handleSendOtp}
                       className="inline-flex min-h-[38px] items-center rounded-sm border border-[var(--gold)] px-4 text-xs font-semibold text-[var(--gold)] hover:bg-[#D4AF5A]/10 disabled:opacity-50"
                     >
-                      {verificationToken ? "Email Verified" : otpSent ? "Resend OTP" : "Send Team-Lead OTP"}
+                      {verificationToken
+                        ? "Email Verified"
+                        : otpCooldown > 0
+                          ? `Resend OTP (${otpCooldown}s)`
+                          : otpSent
+                            ? "Resend OTP"
+                            : "Send Team-Lead OTP"}
                     </button>
+                  </div>
 
-                    {otpSent && !verificationToken && (
-                      <>
-                        <label htmlFor="lead-otp-code" className="visually-hidden">
-                          6-digit verification code
-                        </label>
+                  {otpSent && !verificationToken && (
+                    <div className="mt-3 rounded-sm border border-[var(--border-gold)] bg-[var(--bg-surface)] p-3.5">
+                      <label
+                        htmlFor="lead-otp-code"
+                        className="block text-xs font-medium text-[var(--text-primary)]"
+                      >
+                        Enter the 6-digit code sent to{" "}
+                        <span className="text-[var(--gold-bright)]">{leadEmail}</span>
+                      </label>
+                      <div className="mt-2 flex flex-wrap items-center gap-2.5">
                         <input
                           id="lead-otp-code"
                           type="text"
                           inputMode="numeric"
+                          pattern="\d{6}"
                           maxLength={6}
-                          placeholder="6-digit OTP"
+                          autoFocus
+                          autoComplete="one-time-code"
+                          placeholder="000000"
                           value={otpCode}
                           onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                          className="w-32 rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-sm tracking-[0.2em] text-[var(--gold-bright)]"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              if (otpCode.length === 6 && !otpBusy) {
+                                void handleVerifyOtp();
+                              }
+                            }
+                          }}
+                          className="w-36 rounded-sm border border-[var(--border-default)] bg-black px-3 py-2 font-mono text-sm tracking-[0.25em] text-[var(--gold-bright)] focus:border-[var(--gold)]"
                         />
                         <button
                           type="button"
@@ -481,9 +527,9 @@ export function RegisterForm({
                         >
                           Verify OTP
                         </button>
-                      </>
-                    )}
-                  </div>
+                      </div>
+                    </div>
+                  )}
 
                   {otpStatus && (
                     <p

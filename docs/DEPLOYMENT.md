@@ -39,6 +39,11 @@ NODE_ENV=production npx tsx prisma/seed.ts
 # 4. Start web + worker processes behind HTTPS reverse proxy (Caddy/Nginx/ALB)
 ```
 
+### Deploying the Worker Alongside the Web Service (Docker / Render)
+Confirmation emails and scheduled reminders are sent only by the worker process (`npm run worker:start`). Deploy a second **Background Worker** service from the same repository with the **exact same environment variables** as the web service:
+- **Docker build target:** `--target worker` (builds the `worker` stage in `Dockerfile`, which runs `npm run worker:start`)
+- **Non-Docker / Node host:** run `npm run worker:start` with the same `DATABASE_URL`, `BREVO_API_KEY` / `SMTP_*`, `EMAIL_FROM`, `PG_BOSS_SCHEMA`, and `WORKER_CONCURRENCY` env vars.
+
 ## 4. Webhook Endpoints to Register
 - **Razorpay**: `POST https://<domain>/api/webhooks/razorpay`
   - Subscribe to: `payment.captured`, `order.paid`, `payment.failed`, `refund.processed`

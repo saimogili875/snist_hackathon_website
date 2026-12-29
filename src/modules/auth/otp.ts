@@ -12,7 +12,7 @@ import { AppError } from "@/lib/errors";
 
 export const OTP_EXPIRY_MINUTES = 10;
 export const OTP_MAX_ATTEMPTS = 5;
-export const OTP_RESEND_COOLDOWN_SECONDS = 60;
+export const OTP_RESEND_COOLDOWN_SECONDS = 90;
 const GRANT_TTL_MS = 15 * 60 * 1000;
 
 export interface VerificationGrantPayload {
@@ -74,7 +74,7 @@ export async function createOtpChallenge(params: {
   purpose: OtpPurpose;
   userId?: string | null;
   ipHash?: string;
-}): Promise<{ code: string; expiresAt: Date; resendAvailableAt: Date }> {
+}): Promise<{ otpId: string; code: string; expiresAt: Date; resendAvailableAt: Date }> {
   const email = normalizeEmail(params.email);
   const now = new Date();
 
@@ -85,10 +85,16 @@ export async function createOtpChallenge(params: {
   });
 
   if (latest && latest.resendAvailableAt.getTime() > now.getTime()) {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((latest.resendAvailableAt.getTime() - now.getTime()) / 1000),
+    );
     throw new AppError(
       429,
       "OTP_COOLDOWN",
       "Please wait before requesting another verification code.",
+      undefined,
+      retryAfterSeconds,
     );
   }
 
@@ -97,14 +103,14 @@ export async function createOtpChallenge(params: {
   const expiresAt = new Date(now.getTime() + OTP_EXPIRY_MINUTES * 60 * 1000);
   const resendAvailableAt = new Date(now.getTime() + OTP_RESEND_COOLDOWN_SECONDS * 1000);
 
-  await db.$transaction(async (tx) => {
+  const createdOtp = await db.$transaction(async (tx) => {
     // Invalidate any previous unconsumed OTPs for the same email & purpose.
     await tx.otp.updateMany({
       where: { email, purpose: params.purpose, consumedAt: null },
       data: { consumedAt: now },
     });
 
-    await tx.otp.create({
+    return tx.otp.create({
       data: {
         email,
         userId: params.userId ?? null,
@@ -116,10 +122,11 @@ export async function createOtpChallenge(params: {
         resendAvailableAt,
         ipHash: params.ipHash,
       },
+      select: { id: true },
     });
   });
 
-  return { code, expiresAt, resendAvailableAt };
+  return { otpId: createdOtp.id, code, expiresAt, resendAvailableAt };
 }
 
 /**
@@ -204,7 +211,6 @@ export async function consumeVerifiedOtpGrant(
       email: normalizeEmail(params.expectedEmail),
       purpose: params.expectedPurpose,
       consumedAt: null,
-      expiresAt: { gt: now },
     },
     data: { consumedAt: now },
   });

@@ -18,6 +18,7 @@ import { renderOtpEmail } from "@/providers/email/templates/branded";
 import { getGoogleOAuthProvider } from "@/providers/google";
 import {
   OTP_EXPIRY_MINUTES,
+  OTP_RESEND_COOLDOWN_SECONDS,
   consumeVerifiedOtpGrant,
   createOtpChallenge,
   verifyAndConsumeOtpCode,
@@ -51,6 +52,34 @@ const GENERIC_RESET_SENT_MESSAGE =
 const GENERIC_LOGIN_OTP_SENT_MESSAGE =
   "If a team-leader account exists for that email, a login code has been sent.";
 
+async function sendOtpEmailOrReleaseChallenge(params: {
+  otpId: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}): Promise<void> {
+  try {
+    await getEmailProvider().send({
+      to: params.to,
+      subject: params.subject,
+      html: params.html,
+      text: params.text,
+    });
+  } catch {
+    const now = new Date();
+    await db.otp.update({
+      where: { id: params.otpId },
+      data: { consumedAt: now, resendAvailableAt: now },
+    });
+    throw new AppError(
+      502,
+      "EMAIL_SEND_FAILED",
+      "Could not send the email, please try again.",
+    );
+  }
+}
+
 export async function sendOtpForPurpose(
   input: SendOtpInput,
   ctx: RequestContext,
@@ -60,7 +89,7 @@ export async function sendOtpForPurpose(
   await enforceRateLimit({
     scope: "otp_send_ip",
     key: ctx.ipHash,
-    maxRequests: 10,
+    maxRequests: 200,
     windowSeconds: 600,
   });
   await enforceRateLimit({
@@ -78,7 +107,11 @@ export async function sendOtpForPurpose(
 
     // Uniform response prevents email enumeration on forgot-password.
     if (!user || !user.isActive) {
-      return { ok: true, message: GENERIC_RESET_SENT_MESSAGE, cooldownSeconds: 60 };
+      return {
+        ok: true,
+        message: GENERIC_RESET_SENT_MESSAGE,
+        cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+      };
     }
 
     const challenge = await createOtpChallenge({
@@ -92,14 +125,19 @@ export async function sendOtpForPurpose(
       code: challenge.code,
       expiresMinutes: OTP_EXPIRY_MINUTES,
     });
-    await getEmailProvider().send({
+    await sendOtpEmailOrReleaseChallenge({
+      otpId: challenge.otpId,
       to: email,
       subject: "NavaSrushti'27 — Password reset verification code",
       html: rendered.html,
       text: rendered.text,
     });
 
-    return { ok: true, message: GENERIC_RESET_SENT_MESSAGE, cooldownSeconds: 60 };
+    return {
+      ok: true,
+      message: GENERIC_RESET_SENT_MESSAGE,
+      cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+    };
   }
 
   if (input.purpose === OtpPurpose.LOGIN_OTP) {
@@ -130,7 +168,11 @@ export async function sendOtpForPurpose(
     // Uniform response prevents email enumeration; only active STUDENT
     // accounts can sign in with OTP (admin & volunteer accounts use password).
     if (!user || !user.isActive || user.role !== UserRole.STUDENT) {
-      return { ok: true, message: GENERIC_LOGIN_OTP_SENT_MESSAGE, cooldownSeconds: 60 };
+      return {
+        ok: true,
+        message: GENERIC_LOGIN_OTP_SENT_MESSAGE,
+        cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+      };
     }
 
     const challenge = await createOtpChallenge({
@@ -144,14 +186,19 @@ export async function sendOtpForPurpose(
       code: challenge.code,
       expiresMinutes: OTP_EXPIRY_MINUTES,
     });
-    await getEmailProvider().send({
+    await sendOtpEmailOrReleaseChallenge({
+      otpId: challenge.otpId,
       to: email,
       subject: "NavaSrushti'27 — Your login verification code",
       html: rendered.html,
       text: rendered.text,
     });
 
-    return { ok: true, message: GENERIC_LOGIN_OTP_SENT_MESSAGE, cooldownSeconds: 60 };
+    return {
+      ok: true,
+      message: GENERIC_LOGIN_OTP_SENT_MESSAGE,
+      cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+    };
   }
 
   // LEAD_EMAIL_VERIFY (used during team registration)
@@ -166,7 +213,8 @@ export async function sendOtpForPurpose(
     code: challenge.code,
     expiresMinutes: OTP_EXPIRY_MINUTES,
   });
-  await getEmailProvider().send({
+  await sendOtpEmailOrReleaseChallenge({
+    otpId: challenge.otpId,
     to: email,
     subject: "NavaSrushti'27 — Verify your team-lead email",
     html: rendered.html,
@@ -176,7 +224,7 @@ export async function sendOtpForPurpose(
   return {
     ok: true,
     message: "A 6-digit verification code has been sent to the team-lead email.",
-    cooldownSeconds: 60,
+    cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
   };
 }
 
@@ -189,7 +237,7 @@ export async function verifyOtpForPurpose(
   await enforceRateLimit({
     scope: "otp_verify_ip",
     key: ctx.ipHash,
-    maxRequests: 20,
+    maxRequests: 200,
     windowSeconds: 600,
   });
   await enforceRateLimit({

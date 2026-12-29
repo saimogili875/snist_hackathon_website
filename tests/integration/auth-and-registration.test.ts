@@ -4,7 +4,9 @@ import crypto from "node:crypto";
 import {
   clearMockEmailOutbox,
   getMockEmailOutbox,
+  MockEmailProvider,
 } from "@/providers/email/mock.provider";
+import { setEmailProviderForTest } from "@/providers/email";
 import {
   MockGoogleOAuthProvider,
   setGoogleOAuthProviderForTest,
@@ -52,10 +54,12 @@ describe.skipIf(!hasDb)("Auth & Team Registration integration (PostgreSQL)", () 
 
   beforeAll(() => {
     process.env.ALLOW_MOCK_PROVIDERS = "true";
+    setEmailProviderForTest(new MockEmailProvider());
     clearMockEmailOutbox();
   });
 
   afterAll(async () => {
+    setEmailProviderForTest(null);
     setGoogleOAuthProviderForTest(null);
     await prisma.team.deleteMany({ where: { name: { contains: suffix } } });
     await prisma.otp.deleteMany({ where: { email: leadEmail } });
@@ -67,10 +71,13 @@ describe.skipIf(!hasDb)("Auth & Team Registration integration (PostgreSQL)", () 
     const email = `lock-${suffix}@test.local`;
     await sendOtpForPurpose({ email, purpose: OtpPurpose.LEAD_EMAIL_VERIFY }, makeCtx("lock1"));
 
-    // Immediate resend hits 60s cooldown
+    // Immediate resend hits 90s cooldown with retryAfterSeconds
     await expect(
       sendOtpForPurpose({ email, purpose: OtpPurpose.LEAD_EMAIL_VERIFY }, makeCtx("lock2")),
-    ).rejects.toMatchObject({ code: "OTP_COOLDOWN" });
+    ).rejects.toMatchObject({
+      code: "OTP_COOLDOWN",
+      retryAfterSeconds: expect.any(Number),
+    });
 
     const realCode = extractOtpFromOutbox(email);
     const wrongCode = realCode === "000000" ? "111111" : "000000";
@@ -243,5 +250,104 @@ describe.skipIf(!hasDb)("Auth & Team Registration integration (PostgreSQL)", () 
       ctx: makeCtx("g2"),
     });
     expect(g2Res.outcome).toBe("AUTHENTICATED");
+  });
+
+  it("allows registration when OTP is verified and form is saved >10m and <15m later", async () => {
+    const delayedSuffix = crypto.randomBytes(4).toString("hex");
+    const delayedLeadEmail = `delayed-lead-${delayedSuffix}@test.local`;
+    const delayedM2Email = `delayed-m2-${delayedSuffix}@test.local`;
+
+    await sendOtpForPurpose(
+      { email: delayedLeadEmail, purpose: OtpPurpose.LEAD_EMAIL_VERIFY },
+      makeCtx("delay1"),
+    );
+    const code = extractOtpFromOutbox(delayedLeadEmail);
+    const { verificationToken } = await verifyOtpForPurpose(
+      { email: delayedLeadEmail, purpose: OtpPurpose.LEAD_EMAIL_VERIFY, code },
+      makeCtx("delay1v"),
+    );
+
+    // Simulate >10 minutes passing after OTP creation (OTP code itself is past 10m expiry,
+    // while the signed verificationToken still has its 15m grant validity).
+    await prisma.otp.updateMany({
+      where: { email: delayedLeadEmail, purpose: OtpPurpose.LEAD_EMAIL_VERIFY, consumedAt: null },
+      data: { expiresAt: new Date(Date.now() - 2 * 60 * 1000) },
+    });
+
+    const reg = await registerTeam(
+      {
+        eventSlug: "hackathon",
+        teamName: `DelayedTeam-${delayedSuffix}`,
+        password: "Team@27!",
+        verificationToken,
+        privacyConsent: true,
+        whatsappOptIn: false,
+        emailUpdatesOptIn: true,
+        members: [
+          {
+            name: "Delayed Lead",
+            email: delayedLeadEmail,
+            phone: "+919441714975",
+            college: "SNIST",
+            academicYear: "3",
+            rollNumber: "24311A0510",
+            isLead: true,
+          },
+          {
+            name: "Delayed M2",
+            email: delayedM2Email,
+            phone: "+919876543210",
+            college: "SNIST",
+            academicYear: "3",
+            rollNumber: "24311A0511",
+            isLead: false,
+          },
+        ],
+      },
+      null,
+      makeCtx("delay1save"),
+    );
+
+    expect(reg.team.name).toBe(`DelayedTeam-${delayedSuffix}`);
+    expect(reg.user.email).toBe(delayedLeadEmail);
+
+    await prisma.team.deleteMany({ where: { id: reg.team.id } });
+    await prisma.otp.deleteMany({ where: { email: delayedLeadEmail } });
+  });
+
+  it("releases OTP and cooldown if email sending fails so user can retry immediately", async () => {
+    const failSuffix = crypto.randomBytes(4).toString("hex");
+    const failEmail = `mailfail-${failSuffix}@test.local`;
+
+    setEmailProviderForTest({
+      async send() {
+        throw new Error("Simulated SMTP/Brevo outage");
+      },
+    });
+
+    await expect(
+      sendOtpForPurpose({ email: failEmail, purpose: OtpPurpose.LEAD_EMAIL_VERIFY }, makeCtx("fail1")),
+    ).rejects.toMatchObject({
+      code: "EMAIL_SEND_FAILED",
+      message: "Could not send the email, please try again.",
+    });
+
+    const otpRow = await prisma.otp.findFirst({
+      where: { email: failEmail, purpose: OtpPurpose.LEAD_EMAIL_VERIFY },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(otpRow?.consumedAt).not.toBeNull();
+    expect(otpRow!.resendAvailableAt.getTime()).toBeLessThanOrEqual(Date.now());
+
+    // Restore mock provider and confirm immediate retry succeeds without 90s lockout
+    setEmailProviderForTest(new MockEmailProvider());
+    const retry = await sendOtpForPurpose(
+      { email: failEmail, purpose: OtpPurpose.LEAD_EMAIL_VERIFY },
+      makeCtx("fail2"),
+    );
+    expect(retry.ok).toBe(true);
+    expect(retry.cooldownSeconds).toBe(90);
+
+    await prisma.otp.deleteMany({ where: { email: failEmail } });
   });
 });

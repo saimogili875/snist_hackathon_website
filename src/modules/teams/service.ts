@@ -80,7 +80,7 @@ export async function registerTeam(
   await enforceRateLimit({
     scope: "register_ip",
     key: ctx.ipHash,
-    maxRequests: 10,
+    maxRequests: 200,
     windowSeconds: 600,
   });
 

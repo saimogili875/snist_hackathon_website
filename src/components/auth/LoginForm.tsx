@@ -16,7 +16,7 @@ interface SendOtpResponse {
   ok?: boolean;
   message?: string;
   cooldownSeconds?: number;
-  error?: { message?: string };
+  error?: { code?: string; message?: string; retryAfterSeconds?: number };
 }
 
 export function LoginForm({ initialError }: { initialError?: string }) {
@@ -73,6 +73,9 @@ export function LoginForm({ initialError }: { initialError?: string }) {
         purpose: "LOGIN_OTP",
       });
       if (!result.ok) {
+        if (result.data.error?.code === "OTP_COOLDOWN") {
+          setCooldown(result.data.error.retryAfterSeconds ?? 90);
+        }
         setError(result.data.error?.message ?? "Could not send verification code.");
         return;
       }
@@ -80,7 +83,7 @@ export function LoginForm({ initialError }: { initialError?: string }) {
         result.data.message ??
           "If a team-leader account exists for that email, a login code has been sent.",
       );
-      setCooldown(result.data.cooldownSeconds ?? 60);
+      setCooldown(result.data.cooldownSeconds ?? 90);
     } catch {
       setError("Network error while requesting login code.");
     } finally {
