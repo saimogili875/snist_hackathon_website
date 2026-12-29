@@ -18,8 +18,8 @@ const EVENTS = [
     accentBar: "bg-[#7A2E3A]",
     statusLabel: "Launch Edition",
     icon: Mic,
-    ctaHref: "#themes",
-    ctaLabel: "Explore Themes",
+    ctaHref: null,
+    ctaLabel: null,
   },
   {
     order: "02",
@@ -219,15 +219,17 @@ export default function HomePage() {
                         {ev.summary}
                       </p>
 
-                      <div className="mt-6 pt-4 border-t border-[var(--border-subtle)]">
-                        <Link
-                          href={ev.ctaHref}
-                          className="inline-flex min-h-[36px] items-center gap-2 text-sm font-medium text-[var(--gold)] hover:text-[var(--gold-bright)]"
-                        >
-                          {ev.ctaLabel}
-                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                        </Link>
-                      </div>
+                      {ev.ctaHref && ev.ctaLabel ? (
+                        <div className="mt-6 pt-4 border-t border-[var(--border-subtle)]">
+                          <Link
+                            href={ev.ctaHref}
+                            className="inline-flex min-h-[36px] items-center gap-2 text-sm font-medium text-[var(--gold)] hover:text-[var(--gold-bright)]"
+                          >
+                            {ev.ctaLabel}
+                            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                          </Link>
+                        </div>
+                      ) : null}
                     </div>
                   </li>
                 );
