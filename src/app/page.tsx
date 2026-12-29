@@ -25,6 +25,7 @@ const EVENTS = [
     order: "02",
     name: "Ideathon",
     date: "19 Feb 2027",
+    eligibilityBadge: "Only for SNIST Students",
     format: "Pitch, Deck & Prototype",
     summary:
       "Bring sharp problem framing, structured decks, and early prototypes. Separate team registration, tracks, schedule, and dashboard.",
@@ -211,7 +212,15 @@ export default function HomePage() {
                       <p className="mt-1.5 text-sm font-medium text-[var(--gold-bright)]">
                         {ev.date}
                       </p>
-                      <p className="mt-0.5 text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      {"eligibilityBadge" in ev && ev.eligibilityBadge ? (
+                        <div className="mt-2.5">
+                          <span className="inline-flex items-center gap-1.5 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--teal-text)]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[var(--teal-text)]" aria-hidden="true" />
+                            {ev.eligibilityBadge}
+                          </span>
+                        </div>
+                      ) : null}
+                      <p className="mt-2 text-xs uppercase tracking-[0.12em] text-[var(--text-muted)]">
                         {ev.format}
                       </p>
 
