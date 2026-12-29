@@ -13,6 +13,7 @@ Deploy **three components** sharing one PostgreSQL 16 database:
 ## 2. Production Environment Variables
 Start from [`.env.example`](../.env.example). Every secret must be uniquely generated with `openssl rand -hex 32`:
 - `NODE_ENV=production`
+- `HOSTNAME=0.0.0.0` (set in the Docker `runner` stage so Next.js standalone binds to all interfaces on Render/cloud hosts)
 - `ALLOW_MOCK_PROVIDERS=false` (startup fails fast if set to `true` in production)
 - `APP_URL` and `ALLOWED_ORIGINS` (HTTPS origins only, no trailing slash)
 - `DATABASE_URL` (least-privilege app role; run migrations with a separate migration role if preferred)
