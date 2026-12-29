@@ -67,3 +67,47 @@ export function renderOtpEmail(params: { purposeLabel: string; code: string; exp
     bodyText: `Use the verification code ${params.code} for ${params.purposeLabel}. It expires in ${params.expiresMinutes} minutes (max 5 attempts). Never share your OTP with anyone.`,
   });
 }
+
+export function renderPaymentConfirmationEmail(params: {
+  leadName: string;
+  teamName: string;
+  teamCode: string;
+  eventName: string;
+  amountFormatted: string;
+  whatsappCommunityUrl?: string | null;
+}) {
+  const safeLead = escapeHtml(params.leadName);
+  const safeTeam = escapeHtml(params.teamName);
+  const safeCode = escapeHtml(params.teamCode);
+  const safeEvent = escapeHtml(params.eventName);
+  const safeAmount = escapeHtml(params.amountFormatted);
+  const safeCommunityUrl = params.whatsappCommunityUrl ? escapeHtml(params.whatsappCommunityUrl) : null;
+
+  const communityHtml = safeCommunityUrl
+    ? `<div style="margin:20px 0;padding:16px;background-color:#12110F;border:1px solid #7D6530;">
+        <p style="margin:0 0 10px 0;color:#E7C97C;font-weight:bold;">Official Event WhatsApp Community</p>
+        <p style="margin:0 0 12px 0;color:#C2B9A5;font-size:13px;">Join the participant community for schedule updates and announcements:</p>
+        <a href="${safeCommunityUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 18px;background-color:#D4AF5A;color:#000000;text-decoration:none;font-weight:bold;font-size:13px;border-radius:2px;">Join WhatsApp Community</a>
+      </div>`
+    : "";
+
+  const communityText = params.whatsappCommunityUrl
+    ? `\nOfficial WhatsApp Community: ${params.whatsappCommunityUrl}\n`
+    : "";
+
+  return renderBrandedEmail({
+    title: `Registration Confirmed — ${params.teamCode}`,
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;color:#F2EDE1;">Hello ${safeLead},</p>
+      <p style="margin:0 0 16px 0;color:#C2B9A5;">Your payment has been verified and your team registration for <strong style="color:#E7C97C;">${safeEvent}</strong> is now confirmed.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="8" style="margin:16px 0;background-color:#12110F;border:1px solid #29241B;font-size:13px;color:#F2EDE1;">
+        <tr><td style="color:#9E9583;width:130px;">Team Name</td><td><strong>${safeTeam}</strong></td></tr>
+        <tr><td style="color:#9E9583;">Team ID</td><td><strong style="color:#E7C97C;">${safeCode}</strong></td></tr>
+        <tr><td style="color:#9E9583;">Amount Paid</td><td><strong>${safeAmount}</strong></td></tr>
+      </table>
+      ${communityHtml}
+      <p style="margin:16px 0 0 0;color:#9E9583;font-size:12px;">You can also view your team QR and dashboard details by signing in on the NavaSrushti'27 portal.</p>
+    `,
+    bodyText: `Hello ${params.leadName},\n\nYour payment has been verified and your team registration for ${params.eventName} is confirmed.\n\nTeam Name: ${params.teamName}\nTeam ID: ${params.teamCode}\nAmount Paid: ${params.amountFormatted}\n${communityText}\nSign in to the NavaSrushti'27 portal to view your dashboard and QR.`,
+  });
+}

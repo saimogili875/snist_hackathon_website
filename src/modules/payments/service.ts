@@ -5,6 +5,7 @@ import {
   TeamStatus,
   UserRole,
 } from "@prisma/client";
+import { normalizeEmail } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -242,7 +243,7 @@ export async function getTeamReceipt(teamId: string, session: AuthSession) {
     where: { id: teamId },
     include: {
       event: { select: { name: true, type: true, slug: true } },
-      members: { where: { isLead: true }, select: { name: true, email: true, college: true } },
+      members: { select: { name: true, email: true, college: true, isLead: true } },
       payments: {
         where: { status: PaymentStatus.CAPTURED },
         orderBy: { paidAt: "desc" },
@@ -254,7 +255,9 @@ export async function getTeamReceipt(teamId: string, session: AuthSession) {
   if (!team) {
     throw new AppError(404, "TEAM_NOT_FOUND", "Team not found.");
   }
-  if (session.role !== UserRole.SUPER_ADMIN && team.leaderUserId !== session.userId) {
+  const email = normalizeEmail(session.email);
+  const isMember = team.members.some((m) => normalizeEmail(m.email) === email);
+  if (session.role !== UserRole.SUPER_ADMIN && team.leaderUserId !== session.userId && !isMember) {
     throw new AppError(403, "FORBIDDEN", "You do not have permission to view this receipt.");
   }
 
@@ -263,13 +266,14 @@ export async function getTeamReceipt(teamId: string, session: AuthSession) {
     throw new AppError(404, "RECEIPT_UNAVAILABLE", "No verified payment receipt is available yet.");
   }
 
+  const lead = team.members.find((m) => m.isLead);
   return {
     receiptNumber: `NS27-RCPT-${team.code}`,
     teamCode: team.code,
     teamName: team.name,
     eventName: team.event.name,
-    leadName: team.members[0]?.name ?? "",
-    leadCollege: team.members[0]?.college ?? "",
+    leadName: lead?.name ?? "",
+    leadCollege: lead?.college ?? "",
     razorpayOrderId: payment.razorpayOrderId,
     razorpayPaymentId: payment.razorpayPaymentId,
     amountPaise: payment.amountPaise,

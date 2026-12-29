@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { apiPostJson } from "@/lib/client-csrf";
+import { PasswordRulesChecklist } from "@/components/auth/PasswordRulesChecklist";
 
 type Step = "REQUEST" | "VERIFY" | "RESET" | "DONE";
 
@@ -175,21 +176,22 @@ export function ForgotPasswordForm() {
             <label htmlFor="new-password" className="block text-sm font-medium text-[var(--text-primary)]">
               New Password
             </label>
-            <span id="new-password-hint" className="mt-0.5 block text-xs text-[var(--text-muted)]">
-              At least 10 characters. All previous sessions will be signed out.
+            <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
+              All previous sessions will be signed out.
             </span>
             <input
               id="new-password"
               type="password"
               required
-              minLength={10}
-              maxLength={128}
+              minLength={4}
+              maxLength={8}
               autoComplete="new-password"
               aria-describedby="new-password-hint"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className="mt-1.5 block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
             />
+            <PasswordRulesChecklist id="new-password-hint" password={newPassword} />
           </div>
           <button
             type="submit"

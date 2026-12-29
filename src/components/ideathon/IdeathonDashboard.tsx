@@ -196,7 +196,9 @@ export function IdeathonDashboard({ initial }: { initial: TeamDashboardPayload }
       <main className="mx-auto max-w-5xl px-5 py-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="font-mono text-xs text-[var(--teal-text)]">{data.team.code}</p>
+            <p className="font-mono text-xs text-[var(--teal-text)]">
+              Team ID: {data.team.code}
+            </p>
             <h1 id="main-content" tabIndex={-1} className="font-brand text-3xl font-semibold text-[var(--gold)] sm:text-4xl">
               {data.team.name}
             </h1>

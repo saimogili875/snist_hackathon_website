@@ -160,7 +160,12 @@ export function PostSavePaymentPanel({
       </div>
 
       <div className="mt-6 flex flex-wrap gap-3">
-        {!paid && (
+        {!paid && team.feePaise <= 0 && (
+          <span className="inline-flex min-h-[44px] items-center rounded-sm border border-[var(--emerald)] bg-[#3D6E52]/15 px-5 text-sm font-semibold text-[var(--emerald-text)]">
+            No payment required (Free &mdash; &#8377;0)
+          </span>
+        )}
+        {!paid && team.feePaise > 0 && (
           <button
             type="button"
             disabled={busy}

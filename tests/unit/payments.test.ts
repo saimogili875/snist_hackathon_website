@@ -8,6 +8,11 @@ import {
   resolveTeamStatusAfterRefund,
 } from "@/modules/payments/state-machine";
 import { createOrderRequestSchema } from "@/modules/payments/schemas";
+import {
+  formatAmountInr,
+  sanitizeCommunityUrl,
+} from "@/modules/payments/settlement";
+import { renderPaymentConfirmationEmail } from "@/providers/email/templates/branded";
 import { MockRazorpayProvider } from "@/providers/razorpay/mock.provider";
 
 describe("payment state machine (monotonic / out-of-order safe)", () => {
@@ -99,5 +104,45 @@ describe("payment mismatch detection & request validation", () => {
     expect(provider.verifyWebhookSignature(`${rawBody} `, sig)).toBe(false);
     expect(provider.verifyWebhookSignature(rawBody, "forged")).toBe(false);
     expect(provider.verifyWebhookSignature(rawBody, "")).toBe(false);
+  });
+
+  it("sanitizes WhatsApp community URLs and never leaks placeholders", () => {
+    expect(sanitizeCommunityUrl(null)).toBeNull();
+    expect(sanitizeCommunityUrl("")).toBeNull();
+    expect(sanitizeCommunityUrl("https://chat.whatsapp.com/REPLACE_ME_PLACEHOLDER")).toBeNull();
+    expect(sanitizeCommunityUrl("not-a-url")).toBeNull();
+    expect(sanitizeCommunityUrl("  https://chat.whatsapp.com/AbCdEf123  ")).toBe(
+      "https://chat.whatsapp.com/AbCdEf123",
+    );
+  });
+
+  it("formats INR amounts and renders payment confirmation email with/without community link", () => {
+    expect(formatAmountInr(100000, "INR")).toBe("₹1,000");
+    expect(formatAmountInr(50050, "INR")).toBe("₹500.50");
+
+    const withLink = renderPaymentConfirmationEmail({
+      leadName: "Asha",
+      teamName: "Root Builders",
+      teamCode: "NS27-HK-0042",
+      eventName: "36-Hour National Hackathon",
+      amountFormatted: "₹1,000",
+      whatsappCommunityUrl: "https://chat.whatsapp.com/RealInvite123",
+    });
+    expect(withLink.html).toContain("Root Builders");
+    expect(withLink.html).toContain("NS27-HK-0042");
+    expect(withLink.html).toContain("₹1,000");
+    expect(withLink.html).toContain('href="https://chat.whatsapp.com/RealInvite123"');
+    expect(withLink.text).toContain("https://chat.whatsapp.com/RealInvite123");
+
+    const withoutLink = renderPaymentConfirmationEmail({
+      leadName: "Asha",
+      teamName: "Root Builders",
+      teamCode: "NS27-HK-0042",
+      eventName: "36-Hour National Hackathon",
+      amountFormatted: "₹1,000",
+      whatsappCommunityUrl: null,
+    });
+    expect(withoutLink.html).not.toContain("Join WhatsApp Community");
+    expect(withoutLink.html).not.toContain("REPLACE_ME_PLACEHOLDER");
   });
 });

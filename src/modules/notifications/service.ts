@@ -13,7 +13,7 @@ import { getEnv } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { getIstDayBoundsUtc } from "@/lib/time";
 import { getEmailProvider } from "@/providers/email";
-import { renderBrandedEmail } from "@/providers/email/templates/branded";
+import { renderBrandedEmail, renderPaymentConfirmationEmail } from "@/providers/email/templates/branded";
 import { getWhatsAppProvider } from "@/providers/whatsapp";
 import type { AuthSession } from "@/modules/auth/session";
 import type { RequestContext } from "@/modules/auth/service";
@@ -203,48 +203,45 @@ export async function enqueuePaymentReminderTick(now = new Date()): Promise<{ en
     });
     if (!due) continue;
 
-    for (const channel of [NotificationChannel.EMAIL, NotificationChannel.WHATSAPP]) {
-      const contact = channel === NotificationChannel.WHATSAPP ? lead.phoneE164 : lead.email;
-      const rHash = recipientHashFor(contact);
-      const dedupeKey = buildReminderDedupeKey({
-        teamId: team.id,
-        recipientHash: rHash,
-        channel,
-        slot: due.slot,
-        dateKey: due.dateKey,
-      });
+    // Automated payment reminders are WhatsApp-only; email reminders are disabled.
+    const channel = NotificationChannel.WHATSAPP;
+    const contact = lead.phoneE164;
+    const rHash = recipientHashFor(contact);
+    const dedupeKey = buildReminderDedupeKey({
+      teamId: team.id,
+      recipientHash: rHash,
+      channel,
+      slot: due.slot,
+      dateKey: due.dateKey,
+    });
 
-      try {
-        await db.notificationDelivery.create({
-          data: {
-            teamId: team.id,
-            teamMemberId: lead.id,
-            userId: team.leaderUserId,
-            channel,
-            purpose: due.slot,
-            recipientMasked: channel === NotificationChannel.WHATSAPP ? maskPhone(contact) : maskEmail(contact),
-            recipientHash: rHash,
-            dedupeKey,
-            templateName:
-              channel === NotificationChannel.WHATSAPP
-                ? "payment_reminder_whatsapp"
-                : "payment_reminder_email",
-            payloadJson: {
-              leadName: lead.name,
-              teamName: team.name,
-              teamCode: team.code,
-              eventName: team.event.name,
-              paymentUrl: `${getEnv().APP_URL}/dashboard/${team.event.slug}`,
-            },
-            scheduledFor: now,
-            status: DeliveryStatus.QUEUED,
+    try {
+      await db.notificationDelivery.create({
+        data: {
+          teamId: team.id,
+          teamMemberId: lead.id,
+          userId: team.leaderUserId,
+          channel,
+          purpose: due.slot,
+          recipientMasked: maskPhone(contact),
+          recipientHash: rHash,
+          dedupeKey,
+          templateName: "payment_reminder_whatsapp",
+          payloadJson: {
+            leadName: lead.name,
+            teamName: team.name,
+            teamCode: team.code,
+            eventName: team.event.name,
+            paymentUrl: `${getEnv().APP_URL}/dashboard/${team.event.slug}`,
           },
-        });
-        enqueued++;
-      } catch (err) {
-        if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) {
-          throw err;
-        }
+          scheduledFor: now,
+          status: DeliveryStatus.QUEUED,
+        },
+      });
+      enqueued++;
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) {
+        throw err;
       }
     }
   }
@@ -270,7 +267,17 @@ export async function dispatchDelivery(deliveryId: string, now = new Date()): Pr
   }
 
   const isPaymentReminder = delivery.purpose.startsWith("REMINDER_");
+  const isPaymentConfirmation = delivery.purpose === "PAYMENT_CONFIRMED";
   const deadline = delivery.team?.event.registrationDeadline ?? new Date(now.getTime() + 86_400_000);
+
+  // 0. Email payment reminders are disabled — never send already-queued ones either.
+  if (isPaymentReminder && delivery.channel === NotificationChannel.EMAIL) {
+    await db.notificationDelivery.update({
+      where: { id: delivery.id },
+      data: { status: DeliveryStatus.SKIPPED_OPT_OUT, lastError: "EMAIL_REMINDERS_DISABLED" },
+    });
+    return DeliveryStatus.SKIPPED_OPT_OUT;
+  }
 
   // 1. Re-check payment status immediately before send — stop once paid!
   if (isPaymentReminder && delivery.team && !UNPAID_STATUSES.includes(delivery.team.status)) {
@@ -282,20 +289,23 @@ export async function dispatchDelivery(deliveryId: string, now = new Date()): Pr
   }
 
   // 2. Check IST quiet hours (22:00–08:00) & drop pointless post-deadline messages.
-  const timing = evaluateQuietHoursAndExpiry({ now, deadline, isPaymentReminder });
-  if (timing.action === "DROP_EXPIRED") {
-    await db.notificationDelivery.update({
-      where: { id: delivery.id },
-      data: { status: DeliveryStatus.SKIPPED_EXPIRED, lastError: timing.reason },
-    });
-    return DeliveryStatus.SKIPPED_EXPIRED;
-  }
-  if (timing.action === "DEFER") {
-    await db.notificationDelivery.update({
-      where: { id: delivery.id },
-      data: { status: DeliveryStatus.DEFERRED_QUIET_HOURS, scheduledFor: timing.sendAt },
-    });
-    return DeliveryStatus.DEFERRED_QUIET_HOURS;
+  //    Payment confirmation emails skip quiet hours.
+  if (!isPaymentConfirmation) {
+    const timing = evaluateQuietHoursAndExpiry({ now, deadline, isPaymentReminder });
+    if (timing.action === "DROP_EXPIRED") {
+      await db.notificationDelivery.update({
+        where: { id: delivery.id },
+        data: { status: DeliveryStatus.SKIPPED_EXPIRED, lastError: timing.reason },
+      });
+      return DeliveryStatus.SKIPPED_EXPIRED;
+    }
+    if (timing.action === "DEFER") {
+      await db.notificationDelivery.update({
+        where: { id: delivery.id },
+        data: { status: DeliveryStatus.DEFERRED_QUIET_HOURS, scheduledFor: timing.sendAt },
+      });
+      return DeliveryStatus.DEFERRED_QUIET_HOURS;
+    }
   }
 
   // 3. Re-check WhatsApp opt-in consent before send.
@@ -318,28 +328,83 @@ export async function dispatchDelivery(deliveryId: string, now = new Date()): Pr
   }
 
   // 4. Enforce daily per-recipient cap (2 WA / 1 Email except deadline day).
-  const dayBounds = getIstDayBoundsUtc(now);
-  const sentToday = await db.notificationDelivery.count({
-    where: {
-      recipientHash: delivery.recipientHash,
-      channel: delivery.channel,
-      status: { in: [DeliveryStatus.SENT, DeliveryStatus.DELIVERED, DeliveryStatus.READ] },
-      sentAt: { gte: dayBounds.start, lt: dayBounds.end },
-    },
-  });
-  if (!isUnderDailyCap({ channel: delivery.channel, sentCountTodayIst: sentToday, now, deadline })) {
-    await db.notificationDelivery.update({
-      where: { id: delivery.id },
-      data: { status: DeliveryStatus.SKIPPED_CAP },
+  //    Payment confirmation emails skip the daily cap.
+  if (!isPaymentConfirmation) {
+    const dayBounds = getIstDayBoundsUtc(now);
+    const sentToday = await db.notificationDelivery.count({
+      where: {
+        recipientHash: delivery.recipientHash,
+        channel: delivery.channel,
+        status: { in: [DeliveryStatus.SENT, DeliveryStatus.DELIVERED, DeliveryStatus.READ] },
+        sentAt: { gte: dayBounds.start, lt: dayBounds.end },
+      },
     });
-    return DeliveryStatus.SKIPPED_CAP;
+    if (!isUnderDailyCap({ channel: delivery.channel, sentCountTodayIst: sentToday, now, deadline })) {
+      await db.notificationDelivery.update({
+        where: { id: delivery.id },
+        data: { status: DeliveryStatus.SKIPPED_CAP },
+      });
+      return DeliveryStatus.SKIPPED_CAP;
+    }
   }
 
   // 5. Render template and dispatch through provider interface.
-  const template = await db.messageTemplate.findUnique({ where: { name: delivery.templateName } });
   const vars = (delivery.payloadJson ?? {}) as Record<string, string>;
   const member = delivery.teamMember;
-  if (!template || !member) {
+  if (!member) {
+    await db.notificationDelivery.update({
+      where: { id: delivery.id },
+      data: { status: DeliveryStatus.FAILED, lastError: "MISSING_MEMBER" },
+    });
+    return DeliveryStatus.FAILED;
+  }
+
+  if (isPaymentConfirmation && delivery.channel === NotificationChannel.EMAIL) {
+    try {
+      const rendered = renderPaymentConfirmationEmail({
+        leadName: vars.leadName ?? member.name,
+        teamName: vars.teamName ?? "",
+        teamCode: vars.teamCode ?? "",
+        eventName: vars.eventName ?? "",
+        amountFormatted: vars.amountFormatted ?? "",
+        whatsappCommunityUrl: vars.whatsappCommunityUrl ?? null,
+      });
+      const emailRes = await getEmailProvider().send({
+        to: member.email,
+        subject: `NavaSrushti'27 — Registration Confirmed (${vars.teamCode ?? ""})`,
+        html: rendered.html,
+        text: rendered.text,
+        dedupeKey: delivery.dedupeKey,
+      });
+      await db.notificationDelivery.update({
+        where: { id: delivery.id },
+        data: {
+          status: DeliveryStatus.SENT,
+          providerMessageId: emailRes.providerMessageId,
+          sentAt: now,
+          attempts: { increment: 1 },
+        },
+      });
+      return DeliveryStatus.SENT;
+    } catch (err) {
+      const nextAttempts = delivery.attempts + 1;
+      const isDead = nextAttempts >= delivery.maxAttempts;
+      await db.notificationDelivery.update({
+        where: { id: delivery.id },
+        data: {
+          status: isDead ? DeliveryStatus.DEAD_LETTER : DeliveryStatus.QUEUED,
+          attempts: nextAttempts,
+          lastError: err instanceof Error ? err.message.slice(0, 300) : "SEND_FAILED",
+          failedAt: isDead ? now : null,
+          scheduledFor: new Date(now.getTime() + Math.min(60, 2 ** nextAttempts) * 60_000),
+        },
+      });
+      return isDead ? DeliveryStatus.DEAD_LETTER : DeliveryStatus.QUEUED;
+    }
+  }
+
+  const template = await db.messageTemplate.findUnique({ where: { name: delivery.templateName } });
+  if (!template) {
     await db.notificationDelivery.update({
       where: { id: delivery.id },
       data: { status: DeliveryStatus.FAILED, lastError: "MISSING_TEMPLATE_OR_MEMBER" },

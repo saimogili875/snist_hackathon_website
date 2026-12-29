@@ -166,7 +166,7 @@ export async function registerTeam(
           throw new AppError(
             400,
             "PASSWORD_REQUIRED",
-            "Please set a password (at least 10 characters) for the team-lead account.",
+            "Please set a password (4–8 characters with uppercase, lowercase, number, and special character) for the team-lead account.",
           );
         }
         const created = await tx.user.create({
@@ -183,6 +183,22 @@ export async function registerTeam(
         isNewUser = true;
       }
 
+      const trimmedTeamName = input.teamName.trim();
+      const duplicateName = await tx.team.findFirst({
+        where: {
+          eventId: event.id,
+          name: { equals: trimmedTeamName, mode: "insensitive" },
+        },
+        select: { id: true },
+      });
+      if (duplicateName) {
+        throw new AppError(
+          409,
+          "TEAM_NAME_TAKEN",
+          "That team name is already taken for this event. Please choose another.",
+        );
+      }
+
       const code = await allocateTeamCode(tx, event.id, event.codePrefix);
 
       const team = await tx.team.create({
@@ -190,7 +206,7 @@ export async function registerTeam(
           eventId: event.id,
           leaderUserId: user.id,
           code,
-          name: input.teamName.trim(),
+          name: trimmedTeamName,
           status: TeamStatus.INCOMPLETE, // Hardcoded; only server-verified payment sets PAID.
         },
         select: { id: true, code: true, name: true, status: true },
@@ -216,6 +232,24 @@ export async function registerTeam(
       );
 
       const leadMember = createdMembers.find((m) => m.isLead);
+
+      // Provision passwordless STUDENT accounts for non-lead team members so they
+      // can also sign in with LOGIN_OTP to view their team's dashboard & QRs.
+      // skipDuplicates ensures existing accounts/passwords are never overwritten.
+      const nonLeadEmails = input.members
+        .filter((m) => !m.isLead)
+        .map((m) => normalizeEmail(m.email));
+      if (nonLeadEmails.length > 0) {
+        await tx.user.createMany({
+          data: nonLeadEmails.map((memberEmail) => ({
+            email: memberEmail,
+            passwordHash: null,
+            role: UserRole.STUDENT,
+            isActive: true,
+          })),
+          skipDuplicates: true,
+        });
+      }
 
       const consentRows: Prisma.ConsentCreateManyInput[] = [
         {

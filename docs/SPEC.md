@@ -22,6 +22,7 @@ Plain black background. Elegant gold serif for **NavaSrushti'27** (capital S). C
 
 **Login**
 - Email + password; forgot password by email OTP.
+- "Login with OTP instead" (`LOGIN_OTP`) for team-leader (`STUDENT`) accounts only (admin and volunteer accounts use password); 6-digit hashed OTP, 10m expiry, 5 attempts, resend cooldown, one-time use, uniform response regardless of email registration.
 - Continue with Google only for an already registered email, otherwise show Register.
 
 **Hackathon dashboard, in this exact order**
@@ -117,7 +118,8 @@ UUID primary keys, separate readable team code (`NS27-HK-0001`), foreign keys, c
 - Admin can revoke and reissue a QR.
 
 ## 8. Notifications
-**Automated payment reminders (WhatsApp + email) to unpaid teams**
+**Automated payment reminders (WhatsApp only) to unpaid teams**
+- Email payment reminders are disabled (existing queued email reminders are skipped without sending). WhatsApp reminders and admin campaigns remain active.
 - At registration, +6h, +24h, daily, then 6h and 1h before the deadline
 - Nothing between 22:00 and 08:00 IST; delayed messages go after 08:00, and ones that are then pointless are dropped
 - Maximum 2 WhatsApp and 1 email per person per day, except deadline day. The cap wins over the schedule.
@@ -133,7 +135,8 @@ UUID primary keys, separate readable team code (`NS27-HK-0001`), foreign keys, c
 **Channel rules**
 - WhatsApp Business Platform (Cloud API) only, with approved templates and recorded opt-in.
 - Messages go to individual numbers. The community link is shared inside a message.
-- Email from `navasrushti@sreenidhi.edu.in` using a black and gold template, with provider quota limits respected.
+- Email from `navasrushti@sreenidhi.edu.in` using a black and gold template via Nodemailer SMTP (supporting Gmail App Password and unauthenticated local Mailpit, with mock fallback in dev/test when `SMTP_HOST` is unset), with provider quota limits respected.
+- **Payment confirmation email:** Queued in the same DB transaction when a server-verified payment marks a team `PAID` (unique dedupe key `payconf:<teamId>`, sent once to the team leader only via the worker). Includes team name, team ID, amount paid, and the event's WhatsApp community link when configured (placeholders are never sent). Skips quiet hours and the daily email cap.
 
 ## 9. Chatbot
 - Grok API called from the server only, with rate and spend limits.

@@ -215,3 +215,61 @@ export async function consumeVerifiedOtpGrant(
 
   return { otpId: payload.otpId };
 }
+
+/**
+ * Atomically verifies a 6-digit OTP and consumes it in a single transaction
+ * (for one-step flows such as LOGIN_OTP). Enforces expiry, max 5 attempts,
+ * purpose scope, and strict single-use.
+ */
+export async function verifyAndConsumeOtpCode(params: {
+  email: string;
+  purpose: OtpPurpose;
+  code: string;
+}): Promise<{ otpId: string }> {
+  const email = normalizeEmail(params.email);
+  const now = new Date();
+  const expectedHash = hashOtpCode(getEnv().OTP_PEPPER, params.purpose, email, params.code);
+
+  const outcome = await db.$transaction(async (tx) => {
+    const otp = await tx.otp.findFirst({
+      where: { email, purpose: params.purpose, consumedAt: null },
+      orderBy: { createdAt: "desc" },
+    });
+
+    if (!otp) return { ok: false as const };
+    if (otp.expiresAt.getTime() <= now.getTime()) return { ok: false as const };
+    if (otp.attempts >= otp.maxAttempts) return { ok: false as const };
+
+    const updated = await tx.otp.updateMany({
+      where: {
+        id: otp.id,
+        consumedAt: null,
+        attempts: { lt: otp.maxAttempts },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    if (updated.count === 0) return { ok: false as const };
+
+    if (!timingSafeEqualStrings(expectedHash, otp.codeHash)) {
+      return { ok: false as const };
+    }
+
+    const consumed = await tx.otp.updateMany({
+      where: {
+        id: otp.id,
+        consumedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { consumedAt: now },
+    });
+    if (consumed.count !== 1) return { ok: false as const };
+
+    return { ok: true as const, otpId: otp.id };
+  });
+
+  if (!outcome.ok) {
+    throw new AppError(401, "INVALID_OTP", "The verification code is invalid or expired.");
+  }
+
+  return { otpId: outcome.otpId };
+}

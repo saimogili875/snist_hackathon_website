@@ -21,6 +21,7 @@ enum UserRole {
 enum OtpPurpose {
   LEAD_EMAIL_VERIFY
   PASSWORD_RESET
+  LOGIN_OTP
 }
 
 enum EventType {

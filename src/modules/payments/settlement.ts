@@ -1,11 +1,15 @@
 import {
+  DeliveryStatus,
+  NotificationChannel,
   OrderStatus,
   PaymentStatus,
   PaymentVerifiedVia,
   QrPurpose,
   TeamStatus,
 } from "@prisma/client";
+import { hashPiiForLookup, maskEmail } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import { getEnv } from "@/lib/env";
 import { issueOpaqueQrToken } from "@/modules/checkin/qr-token";
 import {
   detectPaymentMismatch,
@@ -23,6 +27,25 @@ export interface CaptureSettlementInput {
   method?: string;
   verifiedVia: PaymentVerifiedVia;
   paidAt?: Date;
+}
+
+export function sanitizeCommunityUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (/REPLACE_ME_PLACEHOLDER/i.test(trimmed)) return null;
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  return trimmed;
+}
+
+export function formatAmountInr(amountPaise: number, currency: string): string {
+  const upper = currency.toUpperCase();
+  const major = amountPaise / 100;
+  const formatted =
+    amountPaise % 100 === 0
+      ? major.toLocaleString("en-IN")
+      : major.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return upper === "INR" ? `₹${formatted}` : `${upper} ${formatted}`;
 }
 
 export type SettlementOutcome =
@@ -43,7 +66,24 @@ export async function settleCapturedPayment(
   return db.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { razorpayOrderId: input.razorpayOrderId },
-      include: { team: { select: { id: true, eventId: true, status: true, code: true } } },
+      include: {
+        team: {
+          select: {
+            id: true,
+            eventId: true,
+            leaderUserId: true,
+            status: true,
+            code: true,
+            name: true,
+            event: { select: { name: true, whatsappCommunityUrl: true } },
+            members: {
+              where: { isLead: true },
+              take: 1,
+              select: { id: true, name: true, email: true },
+            },
+          },
+        },
+      },
     });
 
     if (!order) return { outcome: "ORDER_NOT_FOUND" as const };
@@ -172,6 +212,42 @@ export async function settleCapturedPayment(
             purpose: QrPurpose.FOOD_COUPON,
             tokenHash,
           },
+        });
+      }
+
+      // Queue payment confirmation email to the team leader exactly once per team.
+      // createMany({ skipDuplicates: true }) uses ON CONFLICT DO NOTHING so duplicate
+      // webhook/verify/reconcile runs never break the surrounding DB transaction.
+      const lead = order.team.members[0];
+      if (lead) {
+        const communityUrl = sanitizeCommunityUrl(order.team.event.whatsappCommunityUrl);
+        const amountFormatted = formatAmountInr(input.amountPaise, input.currency);
+        const recipientHash = hashPiiForLookup(getEnv().PII_HASH_PEPPER, lead.email);
+        await tx.notificationDelivery.createMany({
+          data: [
+            {
+              teamId: order.teamId,
+              teamMemberId: lead.id,
+              userId: order.team.leaderUserId,
+              channel: NotificationChannel.EMAIL,
+              purpose: "PAYMENT_CONFIRMED",
+              recipientMasked: maskEmail(lead.email),
+              recipientHash,
+              dedupeKey: `payconf:${order.teamId}`,
+              templateName: "payment_confirmation_email",
+              payloadJson: {
+                leadName: lead.name,
+                teamName: order.team.name,
+                teamCode: order.team.code,
+                eventName: order.team.event.name,
+                amountFormatted,
+                ...(communityUrl ? { whatsappCommunityUrl: communityUrl } : {}),
+              },
+              scheduledFor: new Date(),
+              status: DeliveryStatus.QUEUED,
+            },
+          ],
+          skipDuplicates: true,
         });
       }
     }

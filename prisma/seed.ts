@@ -67,7 +67,7 @@ async function seedEvents() {
       slug: "hackathon",
       codePrefix: "NS27-HK",
       displayOrder: 3,
-      feePaise: intFromEnv("SEED_HACKATHON_FEE_PAISE", 100000), // Placeholder: Rs 1,000
+      feePaise: intFromEnv("SEED_HACKATHON_FEE_PAISE", 0), // Free for now (placeholder)
       currency: "INR",
       minTeamSize: 2,
       maxTeamSize: 4,
@@ -229,6 +229,13 @@ async function seedProblemStatements(hackathonEventId: string, ideathonEventId: 
 async function seedScheduleAndFlags(events: Record<EventType, { id: string }>) {
   // Feature flags ("Coming Soon" admin toggles stored in DB)
   const flags = [
+    {
+      key: "hackathon.desk_qr",
+      eventId: events[EventType.HACKATHON].id,
+      label: "Registration Desk Team QR",
+      isEnabled: false,
+      comingSoonMessage: "Registration Desk Team QR will be enabled closer to check-in.",
+    },
     {
       key: "hackathon.countdown_checkpoints",
       eventId: events[EventType.HACKATHON].id,

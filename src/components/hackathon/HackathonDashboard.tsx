@@ -168,6 +168,7 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
     }
   }
 
+  const deskQrFlag = data.flags["hackathon.desk_qr"];
   const countdownFlag = data.flags["hackathon.countdown_checkpoints"];
   const announcementsFlag = data.flags["hackathon.live_announcements"];
   const certificateFlag = data.flags["hackathon.certificate"];
@@ -223,7 +224,7 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
                 {data.team.name}
               </h1>
               <p className="mt-1 font-mono text-xs text-[var(--text-muted)]">
-                Team Code: {data.team.code}
+                Team ID: <span className="text-[var(--teal-text)]">{data.team.code}</span>
               </p>
             </div>
             <div className="flex items-center gap-2.5">
@@ -316,7 +317,12 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
               </div>
 
               <div className="flex flex-wrap gap-2.5">
-                {!isPaid && data.team.status !== "ON_HOLD" && data.team.status !== "REJECTED" && (
+                {!isPaid && data.event.feePaise <= 0 && (
+                  <span className="inline-flex min-h-[42px] items-center rounded-sm border border-[var(--emerald)] bg-[#3D6E52]/15 px-4 text-xs font-semibold text-[var(--emerald-text)]">
+                    No payment required (Free &mdash; &#8377;0)
+                  </span>
+                )}
+                {!isPaid && data.event.feePaise > 0 && data.team.status !== "ON_HOLD" && data.team.status !== "REJECTED" && (
                   <button
                     type="button"
                     disabled={busy}
@@ -358,13 +364,22 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
             )}
           </section>
 
-          {/* 3. Registration Desk Team QR */}
+          {/* 3. Registration Desk Team QR (DB Toggle) */}
           <section id="sec-3-desk-qr" className="editorial-card rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
             <h2 className="font-brand text-2xl font-semibold text-[var(--gold)]">3. Registration Desk Team QR</h2>
-            <p className="mt-2 mb-4 text-sm text-[var(--text-secondary)]">
-              Show this QR at the SNIST registration desk for member-wise check-in.
-            </p>
-            <QrDisplay teamId={data.team.id} purpose="registration" label={`Registration Desk QR for ${data.team.code}`} />
+            {!deskQrFlag?.isEnabled ? (
+              <p className="mt-3 inline-flex items-center gap-2 text-sm text-[var(--mustard-text)]">
+                <Clock className="h-4 w-4" aria-hidden="true" />
+                Coming Soon &mdash; {deskQrFlag?.comingSoonMessage ?? "Registration Desk Team QR will be enabled closer to check-in."}
+              </p>
+            ) : (
+              <>
+                <p className="mt-2 mb-4 text-sm text-[var(--text-secondary)]">
+                  Show this QR at the SNIST registration desk for member-wise check-in.
+                </p>
+                <QrDisplay teamId={data.team.id} purpose="registration" label={`Registration Desk QR for ${data.team.code}`} />
+              </>
+            )}
           </section>
 
           {/* 4. Problem Statements & Themes */}

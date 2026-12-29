@@ -20,6 +20,7 @@ import {
   OTP_EXPIRY_MINUTES,
   consumeVerifiedOtpGrant,
   createOtpChallenge,
+  verifyAndConsumeOtpCode,
   verifyOtpChallenge,
 } from "@/modules/auth/otp";
 import {
@@ -30,6 +31,7 @@ import {
 } from "@/modules/auth/session";
 import type {
   LoginInput,
+  LoginOtpInput,
   ResetPasswordInput,
   SendOtpInput,
   VerifyOtpInput,
@@ -46,6 +48,8 @@ export interface RequestContext {
 const GENERIC_LOGIN_ERROR = "Invalid email or password.";
 const GENERIC_RESET_SENT_MESSAGE =
   "If an account exists for that email, a verification code has been sent.";
+const GENERIC_LOGIN_OTP_SENT_MESSAGE =
+  "If a team-leader account exists for that email, a login code has been sent.";
 
 export async function sendOtpForPurpose(
   input: SendOtpInput,
@@ -96,6 +100,58 @@ export async function sendOtpForPurpose(
     });
 
     return { ok: true, message: GENERIC_RESET_SENT_MESSAGE, cooldownSeconds: 60 };
+  }
+
+  if (input.purpose === OtpPurpose.LOGIN_OTP) {
+    let user = await db.user.findUnique({
+      where: { email },
+      select: { id: true, role: true, isActive: true },
+    });
+
+    // If a non-lead team member was registered before user provisioning,
+    // lazily provision their passwordless STUDENT account on OTP request.
+    if (!user) {
+      const existingMember = await db.teamMember.findFirst({
+        where: { email },
+        select: { id: true },
+      });
+      if (existingMember) {
+        await db.user.createMany({
+          data: [{ email, passwordHash: null, role: UserRole.STUDENT, isActive: true }],
+          skipDuplicates: true,
+        });
+        user = await db.user.findUnique({
+          where: { email },
+          select: { id: true, role: true, isActive: true },
+        });
+      }
+    }
+
+    // Uniform response prevents email enumeration; only active STUDENT
+    // accounts can sign in with OTP (admin & volunteer accounts use password).
+    if (!user || !user.isActive || user.role !== UserRole.STUDENT) {
+      return { ok: true, message: GENERIC_LOGIN_OTP_SENT_MESSAGE, cooldownSeconds: 60 };
+    }
+
+    const challenge = await createOtpChallenge({
+      email,
+      purpose: input.purpose,
+      userId: user.id,
+      ipHash: ctx.ipHash,
+    });
+    const rendered = renderOtpEmail({
+      purposeLabel: "Login Verification Code",
+      code: challenge.code,
+      expiresMinutes: OTP_EXPIRY_MINUTES,
+    });
+    await getEmailProvider().send({
+      to: email,
+      subject: "NavaSrushti'27 — Your login verification code",
+      html: rendered.html,
+      text: rendered.text,
+    });
+
+    return { ok: true, message: GENERIC_LOGIN_OTP_SENT_MESSAGE, cooldownSeconds: 60 };
   }
 
   // LEAD_EMAIL_VERIFY (used during team registration)
@@ -206,6 +262,78 @@ export async function loginWithPassword(
       actorUserId: user.id,
       actorRole: user.role,
       action: "AUTH_LOGIN_PASSWORD",
+      targetType: "User",
+      targetId: user.id,
+      ip: ctx.ip,
+      userAgent: ctx.userAgent?.slice(0, 512),
+      requestId: ctx.requestId,
+    },
+  });
+
+  return {
+    rawSessionToken: session.rawToken,
+    expiresAt: session.expiresAt,
+    user: { id: user.id, email: user.email, role: user.role },
+  };
+}
+
+export async function loginWithOtp(
+  input: LoginOtpInput,
+  ctx: RequestContext,
+): Promise<{
+  rawSessionToken: string;
+  expiresAt: Date;
+  user: { id: string; email: string; role: UserRole };
+}> {
+  const email = normalizeEmail(input.email);
+
+  await enforceRateLimit({
+    scope: "login_ip",
+    key: ctx.ipHash,
+    maxRequests: 20,
+    windowSeconds: 300,
+  });
+  await enforceRateLimit({
+    scope: "login_email",
+    key: email,
+    maxRequests: 10,
+    windowSeconds: 300,
+  });
+
+  const user = await db.user.findUnique({
+    where: { email },
+    select: { id: true, email: true, role: true, isActive: true, emailVerifiedAt: true },
+  });
+
+  if (!user || !user.isActive || user.role !== UserRole.STUDENT) {
+    throw new AppError(401, "INVALID_OTP", "The verification code is invalid or expired.");
+  }
+
+  await verifyAndConsumeOtpCode({
+    email,
+    purpose: OtpPurpose.LOGIN_OTP,
+    code: input.code,
+  });
+
+  if (!user.emailVerifiedAt) {
+    await db.user.update({
+      where: { id: user.id },
+      data: { emailVerifiedAt: new Date() },
+    });
+  }
+
+  const session = await createRotatedSession({
+    userId: user.id,
+    previousRawToken: ctx.previousRawSessionToken,
+    ipHash: ctx.ipHash,
+    userAgent: ctx.userAgent,
+  });
+
+  await db.auditLog.create({
+    data: {
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: "AUTH_LOGIN_OTP",
       targetType: "User",
       targetId: user.id,
       ip: ctx.ip,
@@ -414,8 +542,19 @@ export async function resolveDefaultRedirectForUser(
   if (role === UserRole.SUPER_ADMIN) return "/admin";
   if (role === UserRole.VOLUNTEER || role === UserRole.ORGANISER) return "/desk";
 
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { email: true },
+  });
+  const normalizedEmail = user ? normalizeEmail(user.email) : "";
+
   const teams = await db.team.findMany({
-    where: { leaderUserId: userId },
+    where: {
+      OR: [
+        { leaderUserId: userId },
+        ...(normalizedEmail ? [{ members: { some: { email: normalizedEmail } } }] : []),
+      ],
+    },
     include: { event: { select: { slug: true, displayOrder: true } } },
     orderBy: { createdAt: "desc" },
   });

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Plus, Trash2, Lock } from "lucide-react";
 import { apiPostJson } from "@/lib/client-csrf";
+import { PasswordRulesChecklist } from "@/components/auth/PasswordRulesChecklist";
 import { PostSavePaymentPanel } from "@/components/payments/PostSavePaymentPanel";
 
 interface MemberDraft {
@@ -195,13 +196,6 @@ export function RegisterForm({
         email may join both events.
       </p>
 
-      {signedInEmail && (
-        <div className="mt-4 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/15 px-4 py-3 text-sm text-[var(--teal-text)]">
-          Signed in as <strong>{signedInEmail}</strong>. Your existing password
-          will not be changed.
-        </div>
-      )}
-
       {error && (
         <div
           role="alert"
@@ -275,21 +269,19 @@ export function RegisterForm({
               <label htmlFor="lead-password" className="block text-sm font-medium text-[var(--text-primary)]">
                 Password for Team-Lead Account
               </label>
-              <span id="lead-password-hint" className="block text-xs text-[var(--text-muted)]">
-                Minimum 10 characters.
-              </span>
               <input
                 id="lead-password"
                 type="password"
                 required
-                minLength={10}
-                maxLength={128}
+                minLength={4}
+                maxLength={8}
                 autoComplete="new-password"
                 aria-describedby="lead-password-hint"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
+                className="mt-1.5 block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
               />
+              <PasswordRulesChecklist id="lead-password-hint" password={password} />
             </div>
           )}
         </div>
@@ -352,15 +344,32 @@ export function RegisterForm({
                   <label htmlFor={`m-${idx}-phone`} className="block text-xs font-medium text-[var(--text-secondary)]">
                     Phone Number
                   </label>
-                  <input
-                    id={`m-${idx}-phone`}
-                    type="tel"
-                    required
-                    placeholder="+919876543210"
-                    value={member.phone}
-                    onChange={(e) => updateMember(idx, "phone", e.target.value)}
-                    className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
-                  />
+                  <div className="mt-1 flex items-stretch rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] focus-within:border-[var(--gold)]">
+                    <span
+                      aria-hidden="true"
+                      className="flex shrink-0 items-center border-r border-[var(--border-default)] bg-black px-3 font-mono text-sm text-[var(--text-secondary)] select-none"
+                    >
+                      +91
+                    </span>
+                    <input
+                      id={`m-${idx}-phone`}
+                      type="tel"
+                      inputMode="numeric"
+                      pattern="[6-9]\d{9}"
+                      maxLength={10}
+                      required
+                      placeholder="9876543210"
+                      value={member.phone}
+                      onChange={(e) => {
+                        let digits = e.target.value.replace(/\D/g, "");
+                        if (digits.length > 10 && digits.startsWith("91")) {
+                          digits = digits.slice(2);
+                        }
+                        updateMember(idx, "phone", digits.slice(0, 10));
+                      }}
+                      className="block w-full bg-transparent px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                    />
+                  </div>
                 </div>
                 <div>
                   <label htmlFor={`m-${idx}-email`} className="block text-xs font-medium text-[var(--text-secondary)]">

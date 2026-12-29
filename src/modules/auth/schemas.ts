@@ -10,8 +10,12 @@ export const emailSchema = z
 
 export const passwordSchema = z
   .string()
-  .min(10, "Password must be at least 10 characters.")
-  .max(128, "Password must be at most 128 characters.");
+  .min(4, "Password must be at least 4 characters.")
+  .max(8, "Password must be at most 8 characters.")
+  .regex(/[A-Z]/, "Password must include at least one uppercase letter.")
+  .regex(/[a-z]/, "Password must include at least one lowercase letter.")
+  .regex(/[0-9]/, "Password must include at least one number.")
+  .regex(/[^A-Za-z0-9]/, "Password must include at least one special character.");
 
 export const otpCodeSchema = z
   .string()
@@ -34,6 +38,11 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required.").max(128),
 });
 
+export const loginOtpSchema = z.object({
+  email: emailSchema,
+  code: otpCodeSchema,
+});
+
 export const resetPasswordSchema = z.object({
   email: emailSchema,
   verificationToken: z.string().min(20).max(512),
@@ -48,4 +57,5 @@ export const withdrawConsentSchema = z.object({
 export type SendOtpInput = z.infer<typeof sendOtpSchema>;
 export type VerifyOtpInput = z.infer<typeof verifyOtpSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type LoginOtpInput = z.infer<typeof loginOtpSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

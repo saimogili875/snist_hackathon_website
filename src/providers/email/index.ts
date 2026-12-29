@@ -1,22 +1,32 @@
 import { getEnv } from "@/lib/env";
 import type { EmailProvider } from "@/providers/email/interface";
 import { MockEmailProvider } from "@/providers/email/mock.provider";
+import { SmtpEmailProvider } from "@/providers/email/smtp.provider";
 
 let cachedProvider: EmailProvider | null = null;
+let testOverrideProvider: EmailProvider | null = null;
 
 /**
  * Returns the configured email provider.
- * Uses MockEmailProvider only when SMTP credentials are absent AND ALLOW_MOCK_PROVIDERS=true.
+ * Uses SmtpEmailProvider whenever SMTP_HOST is configured (supporting both
+ * authenticated Gmail/SMTP and unauthenticated local Mailpit).
+ * Uses MockEmailProvider only when SMTP_HOST is absent AND ALLOW_MOCK_PROVIDERS=true.
  */
 export function getEmailProvider(): EmailProvider {
+  if (testOverrideProvider) return testOverrideProvider;
   if (cachedProvider) return cachedProvider;
   const env = getEnv();
 
-  if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
-    // Full SMTP/Gmail transport wired in Phase 7 when SMTP credentials are configured.
-    throw new Error(
-      "SMTP transport is configured via env but Gmail/SMTP adapter will be activated in Phase 7.",
-    );
+  if (env.SMTP_HOST && env.SMTP_HOST.trim().length > 0) {
+    cachedProvider = new SmtpEmailProvider({
+      host: env.SMTP_HOST.trim(),
+      port: env.SMTP_PORT,
+      secure: env.SMTP_SECURE,
+      from: env.EMAIL_FROM,
+      user: env.SMTP_USER,
+      pass: env.SMTP_PASS,
+    });
+    return cachedProvider;
   }
 
   if (!env.ALLOW_MOCK_PROVIDERS) {
@@ -28,5 +38,10 @@ export function getEmailProvider(): EmailProvider {
 }
 
 export function resetEmailProviderCache(): void {
+  cachedProvider = null;
+}
+
+export function setEmailProviderForTest(provider: EmailProvider | null): void {
+  testOverrideProvider = provider;
   cachedProvider = null;
 }

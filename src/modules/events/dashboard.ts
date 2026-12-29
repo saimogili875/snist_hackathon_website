@@ -1,4 +1,5 @@
 import { EventType, QrPurpose, TeamStatus } from "@prisma/client";
+import { normalizeEmail } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { deriveQrTokenFromId } from "@/modules/checkin/qr-token";
@@ -134,12 +135,11 @@ export async function getStudentDashboardBySlug(
   const event = await db.event.findUnique({ where: { slug: eventSlug } });
   if (!event) return null;
 
-  const team = await db.team.findUnique({
+  const email = normalizeEmail(session.email);
+  const team = await db.team.findFirst({
     where: {
-      leaderUserId_eventId: {
-        leaderUserId: session.userId,
-        eventId: event.id,
-      },
+      eventId: event.id,
+      OR: [{ leaderUserId: session.userId }, { members: { some: { email } } }],
     },
     include: {
       members: { orderBy: [{ isLead: "desc" }, { createdAt: "asc" }] },
@@ -337,11 +337,15 @@ export async function getTeamQrSvgData(
   purpose: QrPurpose,
   session: AuthSession,
 ) {
-  const team = await db.team.findUnique({
-    where: { id: teamId },
-    select: { id: true, leaderUserId: true, status: true },
+  const email = normalizeEmail(session.email);
+  const team = await db.team.findFirst({
+    where: {
+      id: teamId,
+      OR: [{ leaderUserId: session.userId }, { members: { some: { email } } }],
+    },
+    select: { id: true, status: true },
   });
-  if (!team || team.leaderUserId !== session.userId) {
+  if (!team) {
     throw new AppError(404, "TEAM_NOT_FOUND", "Team not found.");
   }
   if (purpose === QrPurpose.FOOD_COUPON && team.status !== TeamStatus.PAID) {

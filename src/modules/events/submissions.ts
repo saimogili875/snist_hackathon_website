@@ -1,4 +1,5 @@
 import { EventType, SubmissionType, UserRole } from "@prisma/client";
+import { normalizeEmail } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -176,16 +177,26 @@ export async function readAuthorizedSubmissionFile(params: {
     throw new AppError(403, "FILE_LINK_EXPIRED", "Download link is invalid or has expired.");
   }
 
+  const email = normalizeEmail(params.session.email);
   const submission = await db.submission.findUnique({
     where: { fileKey: params.fileKey },
-    include: { team: { select: { leaderUserId: true } } },
+    include: {
+      team: {
+        select: {
+          leaderUserId: true,
+          members: { where: { email }, select: { id: true }, take: 1 },
+        },
+      },
+    },
   });
 
   if (!submission) {
     throw new AppError(404, "FILE_NOT_FOUND", "File not found.");
   }
 
-  const isOwner = submission.team.leaderUserId === params.session.userId;
+  const isOwner =
+    submission.team.leaderUserId === params.session.userId ||
+    submission.team.members.length > 0;
   const isSuperAdmin = params.session.role === UserRole.SUPER_ADMIN;
   if (!isOwner && !isSuperAdmin) {
     throw new AppError(403, "FORBIDDEN", "You do not have permission to download this file.");
