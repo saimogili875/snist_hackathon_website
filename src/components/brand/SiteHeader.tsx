@@ -18,15 +18,15 @@ export function SiteHeader() {
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-6 text-sm md:flex">
-          <a href="#events" className="text-[var(--text-secondary)] transition-colors hover:text-[var(--gold-bright)]">
+          <Link href="/#events" className="text-[var(--text-secondary)] transition-colors hover:text-[var(--gold-bright)]">
             Events
-          </a>
-          <a href="#themes" className="text-[var(--text-secondary)] transition-colors hover:text-[var(--gold-bright)]">
+          </Link>
+          <Link href="/#themes" className="text-[var(--text-secondary)] transition-colors hover:text-[var(--gold-bright)]">
             Themes
-          </a>
-          <a href="#contact" className="text-[var(--text-secondary)] transition-colors hover:text-[var(--gold-bright)]">
+          </Link>
+          <Link href="/#contact" className="text-[var(--text-secondary)] transition-colors hover:text-[var(--gold-bright)]">
             Help
-          </a>
+          </Link>
           <Link href="/privacy" className="text-[var(--text-secondary)] transition-colors hover:text-[var(--gold-bright)]">
             Privacy
           </Link>

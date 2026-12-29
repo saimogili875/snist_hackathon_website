@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "NavaSrushti'27 | Where Ideas Take Root — SNIST Hyderabad",
   description:
-    "NavaSrushti'27 at SNIST Hyderabad, organised by CSE, Cyber Security and IT. Podcast & Launch (29 Jan 2027), Ideathon (19 Feb 2027), and 36-Hour National Hackathon (27-28 Feb 2027).",
+    "NavaSrushti'27 at SNIST Hyderabad, organised by CSE, IT & CS. Podcast & Launch (29 Jan 2027), Ideathon (19 Feb 2027), and 36-Hour National Hackathon (27-28 Feb 2027).",
 };
 
 export default async function RootLayout({

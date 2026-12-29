@@ -107,7 +107,7 @@ export default function HomePage() {
           <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.25fr_0.75fr]">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--mustard-text)]">
-                SNIST Hyderabad &middot; CSE, Cyber Security &amp; IT
+                SNIST Hyderabad &middot; CSE, IT &amp; CS
               </p>
 
               <h1
@@ -157,11 +157,11 @@ export default function HomePage() {
             </div>
 
             <div className="flex flex-col items-center justify-center">
-              <div className="editorial-card flex flex-col items-center rounded-sm border border-[var(--border-gold)] bg-[var(--bg-surface)] p-8 sm:p-10">
-                <CircuitTreeEmblem className="h-44 w-44 sm:h-56 sm:w-56" />
-                <div className="mt-6 h-px w-24 bg-[var(--border-gold)]" aria-hidden="true" />
-                <p className="mt-4 text-center text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                  Emblem Placeholder &middot; 2027 Edition
+              <div className="editorial-card flex flex-col items-center rounded-sm border border-[var(--border-gold)] bg-black p-6 sm:p-8">
+                <CircuitTreeEmblem variant="full" className="h-72 w-60 sm:h-80 sm:w-64" />
+                <div className="mt-5 h-px w-24 bg-[var(--border-gold)]" aria-hidden="true" />
+                <p className="mt-3 text-center text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                  Official Emblem &middot; 2027 Edition
                 </p>
               </div>
             </div>
@@ -169,7 +169,7 @@ export default function HomePage() {
         </section>
 
         {/* Events — strictly ordered Podcast, Ideathon, Hackathon */}
-        <section id="events" className="border-b border-[var(--border-subtle)] px-5 py-20 sm:px-8">
+        <section id="events" className="scroll-mt-20 border-b border-[var(--border-subtle)] px-5 py-20 sm:px-8">
           <div className="mx-auto max-w-6xl">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--teal-text)]">
@@ -237,7 +237,7 @@ export default function HomePage() {
         </section>
 
         {/* Themes */}
-        <section id="themes" className="border-b border-[var(--border-subtle)] px-5 py-20 sm:px-8">
+        <section id="themes" className="scroll-mt-20 border-b border-[var(--border-subtle)] px-5 py-20 sm:px-8">
           <div className="mx-auto max-w-6xl">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--burnt-orange-text)]">

@@ -5,7 +5,7 @@ export function SiteFooter() {
   return (
     <footer
       id="contact"
-      className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+      className="scroll-mt-20 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]"
     >
       <div className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
         <div className="grid gap-8 md:grid-cols-3">

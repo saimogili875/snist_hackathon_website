@@ -39,7 +39,7 @@ export async function loadPublicGroundingContext(): Promise<string> {
   ]);
 
   const lines: string[] = [
-    "Event: NavaSrushti'27, SNIST Hyderabad (CSE, Cyber Security & IT). Theme: Where Ideas Take Root.",
+    "Event: NavaSrushti'27, SNIST Hyderabad (CSE, IT & CS). Theme: Where Ideas Take Root.",
     "Help desk: 9441714975 | navasrushti@sreenidhi.edu.in",
     "",
     "EVENTS:",
