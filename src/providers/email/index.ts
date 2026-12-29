@@ -1,4 +1,5 @@
 import { getEnv } from "@/lib/env";
+import { BrevoEmailProvider } from "@/providers/email/brevo.provider";
 import type { EmailProvider } from "@/providers/email/interface";
 import { MockEmailProvider } from "@/providers/email/mock.provider";
 import { SmtpEmailProvider } from "@/providers/email/smtp.provider";
@@ -8,14 +9,25 @@ let testOverrideProvider: EmailProvider | null = null;
 
 /**
  * Returns the configured email provider.
- * Uses SmtpEmailProvider whenever SMTP_HOST is configured (supporting both
- * authenticated Gmail/SMTP and unauthenticated local Mailpit).
- * Uses MockEmailProvider only when SMTP_HOST is absent AND ALLOW_MOCK_PROVIDERS=true.
+ * Priority:
+ * 1. Explicit test override (setEmailProviderForTest)
+ * 2. BrevoEmailProvider (HTTPS API) when BREVO_API_KEY is set
+ * 3. SmtpEmailProvider when SMTP_HOST is configured (Gmail or local Mailpit)
+ * 4. MockEmailProvider when ALLOW_MOCK_PROVIDERS=true
  */
 export function getEmailProvider(): EmailProvider {
   if (testOverrideProvider) return testOverrideProvider;
   if (cachedProvider) return cachedProvider;
   const env = getEnv();
+
+  if (env.BREVO_API_KEY && env.BREVO_API_KEY.trim().length > 0) {
+    cachedProvider = new BrevoEmailProvider({
+      apiKey: env.BREVO_API_KEY.trim(),
+      from: env.EMAIL_FROM,
+      timeoutMs: env.BREVO_TIMEOUT_MS,
+    });
+    return cachedProvider;
+  }
 
   if (env.SMTP_HOST && env.SMTP_HOST.trim().length > 0) {
     cachedProvider = new SmtpEmailProvider({

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Compass, Cpu, MapPin, Mic } from "lucide-react";
 import { CircuitTreeEmblem } from "@/components/brand/CircuitTreeEmblem";
+import { OrganisersPhotoPanel } from "@/components/auth/OrganisersPhotoPanel";
 import { SiteHeader } from "@/components/brand/SiteHeader";
 import { SiteFooter } from "@/components/brand/SiteFooter";
 
@@ -285,6 +286,13 @@ export default function HomePage() {
                 </li>
               ))}
             </ul>
+          </div>
+        </section>
+
+        {/* Organising Heads & HODs */}
+        <section id="organisers" className="scroll-mt-20 px-5 py-20 sm:px-8">
+          <div className="mx-auto max-w-6xl">
+            <OrganisersPhotoPanel />
           </div>
         </section>
       </main>

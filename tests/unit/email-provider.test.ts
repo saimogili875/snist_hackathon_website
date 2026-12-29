@@ -3,6 +3,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 import * as envModule from "@/lib/env";
 import type { ServerEnv } from "@/lib/env";
 import { getEmailProvider, resetEmailProviderCache } from "@/providers/email";
+import { BrevoEmailProvider } from "@/providers/email/brevo.provider";
 import { MockEmailProvider } from "@/providers/email/mock.provider";
 import { SmtpEmailProvider } from "@/providers/email/smtp.provider";
 import { renderPaymentConfirmationEmail } from "@/providers/email/templates/branded";
@@ -24,6 +25,8 @@ function makeEnv(overrides: Partial<ServerEnv> = {}): ServerEnv {
     PRIVATE_STORAGE_DIR: "./storage/private",
     ALLOW_MOCK_PROVIDERS: true,
     EMAIL_FROM: "navasrushti@sreenidhi.edu.in",
+    BREVO_API_KEY: "",
+    BREVO_TIMEOUT_MS: 10000,
     SMTP_HOST: "",
     SMTP_PORT: 587,
     SMTP_SECURE: false,
@@ -181,5 +184,98 @@ describe("email provider selection and SMTP transport", () => {
     expect(rendered.html).not.toMatch(/amount paid|₹0|INR 0|payment/i);
     expect(rendered.text).not.toMatch(/amount paid|₹0|INR 0|payment/i);
     expect(rendered.text).toContain("https://chat.whatsapp.com/RealFreeGroup123");
+  });
+
+  it("selects BrevoEmailProvider when BREVO_API_KEY is set (taking precedence over SMTP_HOST)", () => {
+    vi.spyOn(envModule, "getEnv").mockReturnValue(
+      makeEnv({
+        BREVO_API_KEY: "xkeysib-test-key",
+        BREVO_TIMEOUT_MS: 5000,
+        SMTP_HOST: "smtp.gmail.com",
+      }),
+    );
+
+    const provider = getEmailProvider();
+    expect(provider).toBeInstanceOf(BrevoEmailProvider);
+  });
+
+  it("sends email via Brevo HTTPS API with EMAIL_FROM, timeout signal, and without leaking secrets", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ messageId: "<brevo-msg-1@sreenidhi.edu.in>" }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const provider = new BrevoEmailProvider({
+      apiKey: "xkeysib-super-secret-key",
+      from: "navasrushti@sreenidhi.edu.in",
+      timeoutMs: 4000,
+    });
+
+    const result = await provider.send({
+      to: "lead@example.com",
+      subject: "Your OTP",
+      html: "<p>OTP: 123456</p>",
+      text: "OTP: 123456",
+      dedupeKey: "brevo-dedupe-1",
+    });
+
+    expect(result).toEqual({
+      providerMessageId: "<brevo-msg-1@sreenidhi.edu.in>",
+      accepted: true,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.brevo.com/v3/smtp/email");
+    expect(init.method).toBe("POST");
+    expect(init.signal).toBeDefined();
+    expect(init.headers).toMatchObject({
+      "api-key": "xkeysib-super-secret-key",
+      "content-type": "application/json",
+    });
+    const parsedBody = JSON.parse(String(init.body));
+    expect(parsedBody).toEqual({
+      sender: { email: "navasrushti@sreenidhi.edu.in", name: "NavaSrushti'27" },
+      to: [{ email: "lead@example.com" }],
+      subject: "Your OTP",
+      htmlContent: "<p>OTP: 123456</p>",
+      textContent: "OTP: 123456",
+      headers: { "X-NS27-Dedupe-Key": "brevo-dedupe-1" },
+    });
+
+    vi.unstubAllGlobals();
+  });
+
+  it("throws clean error on Brevo non-2xx response without exposing API key or body", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const provider = new BrevoEmailProvider({
+      apiKey: "xkeysib-super-secret-key",
+      from: "navasrushti@sreenidhi.edu.in",
+    });
+
+    let caughtError: Error | null = null;
+    try {
+      await provider.send({
+        to: "lead@example.com",
+        subject: "OTP",
+        html: "<p>SecretOTP 987654</p>",
+        text: "SecretOTP 987654",
+      });
+    } catch (err) {
+      caughtError = err as Error;
+    }
+
+    expect(caughtError).not.toBeNull();
+    expect(caughtError!.message).toBe("Brevo email API failed with status 401.");
+    expect(caughtError!.message).not.toContain("xkeysib-super-secret-key");
+    expect(caughtError!.message).not.toContain("987654");
+
+    vi.unstubAllGlobals();
   });
 });

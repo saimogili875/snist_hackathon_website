@@ -34,6 +34,8 @@ const serverEnvSchema = z.object({
   WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
 
   EMAIL_FROM: z.string().email().default("navasrushti@sreenidhi.edu.in"),
+  BREVO_API_KEY: z.string().optional(),
+  BREVO_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
   SMTP_SECURE: z
