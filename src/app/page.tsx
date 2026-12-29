@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Compass, Cpu, MapPin, Mic } from "lucide-react";
 import { CircuitTreeEmblem } from "@/components/brand/CircuitTreeEmblem";
-import { OrganisersPhotoPanel } from "@/components/auth/OrganisersPhotoPanel";
+import { HodsSection, OrganisersBookStack } from "@/components/auth/OrganisersPhotoPanel";
 import { SiteHeader } from "@/components/brand/SiteHeader";
 import { SiteFooter } from "@/components/brand/SiteFooter";
 
@@ -248,6 +248,9 @@ export default function HomePage() {
           </div>
         </section>
 
+        {/* Guided by our HODs */}
+        <HodsSection />
+
         {/* Themes */}
         <section id="themes" className="scroll-mt-20 border-b border-[var(--border-subtle)] px-5 py-20 sm:px-8">
           <div className="mx-auto max-w-6xl">
@@ -289,12 +292,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Organising Heads & HODs */}
-        <section id="organisers" className="scroll-mt-20 px-5 py-20 sm:px-8">
-          <div className="mx-auto max-w-6xl">
-            <OrganisersPhotoPanel />
-          </div>
-        </section>
+        {/* Organising Heads — 9:16 Book Pages Stack */}
+        <OrganisersBookStack />
       </main>
 
       <SiteFooter />
