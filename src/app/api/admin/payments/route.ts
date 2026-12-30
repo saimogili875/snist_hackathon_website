@@ -2,13 +2,16 @@ import { NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 import { handleApiError } from "@/lib/http";
 import { requireRole } from "@/modules/auth/guards";
+import { adminPaymentsQuerySchema } from "@/modules/admin/schemas";
 import { listAdminPayments } from "@/modules/admin/service";
 
 export async function GET(request: Request) {
   try {
     await requireRole(request, [UserRole.SUPER_ADMIN]);
-    const payments = await listAdminPayments();
-    return NextResponse.json({ payments }, { status: 200, headers: { "Cache-Control": "no-store" } });
+    const url = new URL(request.url);
+    const parsed = adminPaymentsQuerySchema.parse(Object.fromEntries(url.searchParams.entries()));
+    const data = await listAdminPayments(parsed);
+    return NextResponse.json(data, { status: 200, headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return handleApiError(err, request.headers.get("x-request-id") ?? undefined);
   }

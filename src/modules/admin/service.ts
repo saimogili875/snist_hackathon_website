@@ -25,6 +25,12 @@ export async function getAdminReportsSummary() {
     totalCheckIns,
     totalCoupons,
     capturedPayments,
+    hackathonTotal,
+    hackathonPaid,
+    hackathonUnpaid,
+    ideathonTotal,
+    ideathonPaid,
+    ideathonUnpaid,
   ] = await Promise.all([
     db.team.count(),
     db.team.count({ where: { status: TeamStatus.INCOMPLETE } }),
@@ -37,15 +43,42 @@ export async function getAdminReportsSummary() {
     db.couponRedemption.count(),
     db.payment.findMany({
       where: { status: PaymentStatus.CAPTURED },
-      select: { amountPaise: true, paidAt: true, createdAt: true },
+      select: {
+        amountPaise: true,
+        paidAt: true,
+        createdAt: true,
+        team: { select: { event: { select: { slug: true } } } },
+      },
+    }),
+    db.team.count({ where: { event: { slug: "hackathon" } } }),
+    db.team.count({ where: { event: { slug: "hackathon" }, status: TeamStatus.PAID } }),
+    db.team.count({
+      where: {
+        event: { slug: "hackathon" },
+        status: { in: [TeamStatus.INCOMPLETE, TeamStatus.PAYMENT_PENDING] },
+      },
+    }),
+    db.team.count({ where: { event: { slug: "ideathon" } } }),
+    db.team.count({ where: { event: { slug: "ideathon" }, status: TeamStatus.PAID } }),
+    db.team.count({
+      where: {
+        event: { slug: "ideathon" },
+        status: { in: [TeamStatus.INCOMPLETE, TeamStatus.PAYMENT_PENDING] },
+      },
     }),
   ]);
 
   let totalRevenuePaise = 0;
+  let hackathonRevenuePaise = 0;
+  let ideathonRevenuePaise = 0;
   const dateWiseMap = new Map<string, { dateIst: string; count: number; amountPaise: number }>();
 
   for (const p of capturedPayments) {
     totalRevenuePaise += p.amountPaise;
+    const slug = p.team.event.slug;
+    if (slug === "hackathon") hackathonRevenuePaise += p.amountPaise;
+    if (slug === "ideathon") ideathonRevenuePaise += p.amountPaise;
+
     const dateKey = getIstParts(p.paidAt ?? p.createdAt).dateKey;
     const entry = dateWiseMap.get(dateKey) ?? { dateIst: dateKey, count: 0, amountPaise: 0 };
     entry.count += 1;
@@ -70,6 +103,20 @@ export async function getAdminReportsSummary() {
     totalCheckIns,
     totalCoupons,
     dateWisePayments,
+    byEvent: {
+      hackathon: {
+        totalTeams: hackathonTotal,
+        paidTeams: hackathonPaid,
+        unpaidTeams: hackathonUnpaid,
+        revenuePaise: hackathonRevenuePaise,
+      },
+      ideathon: {
+        totalTeams: ideathonTotal,
+        paidTeams: ideathonPaid,
+        unpaidTeams: ideathonUnpaid,
+        revenuePaise: ideathonRevenuePaise,
+      },
+    },
   };
 }
 
@@ -81,7 +128,9 @@ export async function listAdminTeams(query: {
   sortDir: "asc" | "desc";
   groupByStatus: boolean;
   limit: number;
+  offset?: number;
 }) {
+  const offset = query.offset ?? 0;
   const where: Prisma.TeamWhereInput = {};
   if (query.eventSlug) {
     where.event = { slug: query.eventSlug };
@@ -95,21 +144,37 @@ export async function listAdminTeams(query: {
     where.OR = [
       { name: { contains: q, mode: "insensitive" } },
       { code: { contains: q, mode: "insensitive" } },
+      {
+        members: {
+          some: {
+            isLead: true,
+            OR: [
+              { name: { contains: q, mode: "insensitive" } },
+              { phoneE164: { contains: q, mode: "insensitive" } },
+              { email: { contains: q, mode: "insensitive" } },
+            ],
+          },
+        },
+      },
       ...(isUuid ? [{ id: q }] : []),
     ];
   }
 
-  const teams = await db.team.findMany({
-    where,
-    take: query.limit,
-    orderBy: { [query.sortBy]: query.sortDir },
-    include: {
-      event: { select: { slug: true, name: true } },
-      members: { where: { isLead: true }, select: { name: true, phoneE164: true, email: true, college: true } },
-      problemStatement: { select: { code: true, track: true } },
-      _count: { select: { members: true, submissions: true } },
-    },
-  });
+  const [total, teams] = await Promise.all([
+    db.team.count({ where }),
+    db.team.findMany({
+      where,
+      skip: offset,
+      take: query.limit,
+      orderBy: { [query.sortBy]: query.sortDir },
+      include: {
+        event: { select: { slug: true, name: true } },
+        members: { where: { isLead: true }, select: { name: true, phoneE164: true, email: true, college: true } },
+        problemStatement: { select: { code: true, track: true } },
+        _count: { select: { members: true, submissions: true } },
+      },
+    }),
+  ]);
 
   const rows = teams.map((t) => {
     const lead = t.members[0];
@@ -133,7 +198,7 @@ export async function listAdminTeams(query: {
   });
 
   if (!query.groupByStatus) {
-    return { rows, grouped: null };
+    return { rows, total, limit: query.limit, offset, grouped: null };
   }
 
   const grouped: Record<string, typeof rows> = {};
@@ -142,7 +207,7 @@ export async function listAdminTeams(query: {
     list.push(r);
     grouped[r.status] = list;
   }
-  return { rows, grouped };
+  return { rows, total, limit: query.limit, offset, grouped };
 }
 
 export async function getAdminTeamDetail(teamId: string) {
@@ -344,33 +409,217 @@ export async function updateAdminEventConfig(params: {
   return updated;
 }
 
-export async function listAdminPayments() {
-  const payments = await db.payment.findMany({
-    take: 200,
-    orderBy: { createdAt: "desc" },
-    include: {
-      team: { select: { id: true, code: true, name: true, status: true, event: { select: { name: true } } } },
-    },
-  });
+export async function listAdminPayments(query?: {
+  q?: string;
+  eventSlug?: "hackathon" | "ideathon";
+  status?: PaymentStatus;
+  limit?: number;
+  offset?: number;
+}) {
+  const limit = query?.limit ?? 50;
+  const offset = query?.offset ?? 0;
+  const where: Prisma.PaymentWhereInput = {};
 
-  return payments.map((p) => ({
-    id: p.id,
-    orderId: p.orderId,
-    teamId: p.team.id,
-    teamCode: p.team.code,
-    teamName: p.team.name,
-    teamStatus: p.team.status,
-    eventName: p.team.event.name,
-    razorpayOrderId: p.razorpayOrderId,
-    razorpayPaymentId: p.razorpayPaymentId,
-    amountPaise: p.amountPaise,
-    currency: p.currency,
-    status: p.status,
-    verifiedVia: p.verifiedVia,
-    mismatchReason: p.mismatchReason,
-    dateIst: getIstParts(p.paidAt ?? p.createdAt).dateKey,
-    paidAt: (p.paidAt ?? p.createdAt).toISOString(),
-  }));
+  if (query?.status) {
+    where.status = query.status;
+  }
+  if (query?.eventSlug) {
+    where.team = { event: { slug: query.eventSlug } };
+  }
+  if (query?.q && query.q.trim()) {
+    const q = query.q.trim();
+    where.OR = [
+      { razorpayOrderId: { contains: q, mode: "insensitive" } },
+      { razorpayPaymentId: { contains: q, mode: "insensitive" } },
+      { team: { code: { contains: q, mode: "insensitive" } } },
+      { team: { name: { contains: q, mode: "insensitive" } } },
+    ];
+  }
+
+  const [total, payments] = await Promise.all([
+    db.payment.count({ where }),
+    db.payment.findMany({
+      where,
+      skip: offset,
+      take: limit,
+      orderBy: { createdAt: "desc" },
+      include: {
+        team: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            status: true,
+            event: { select: { slug: true, name: true } },
+          },
+        },
+      },
+    }),
+  ]);
+
+  return {
+    payments: payments.map((p) => ({
+      id: p.id,
+      orderId: p.orderId,
+      teamId: p.team.id,
+      teamCode: p.team.code,
+      teamName: p.team.name,
+      teamStatus: p.team.status,
+      eventSlug: p.team.event.slug,
+      eventName: p.team.event.name,
+      razorpayOrderId: p.razorpayOrderId,
+      razorpayPaymentId: p.razorpayPaymentId,
+      amountPaise: p.amountPaise,
+      currency: p.currency,
+      status: p.status,
+      verifiedVia: p.verifiedVia,
+      mismatchReason: p.mismatchReason,
+      dateIst: getIstParts(p.paidAt ?? p.createdAt).dateKey,
+      paidAt: (p.paidAt ?? p.createdAt).toISOString(),
+    })),
+    total,
+    limit,
+    offset,
+  };
+}
+
+export async function listAdminLiveRecords(query: {
+  resource: "submissions" | "checkins" | "coupons";
+  eventSlug?: "hackathon" | "ideathon";
+  q?: string;
+  limit: number;
+  offset: number;
+}) {
+  const q = query.q?.trim();
+  const teamFilter: Prisma.TeamWhereInput = {
+    ...(query.eventSlug ? { event: { slug: query.eventSlug } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { code: { contains: q, mode: "insensitive" } },
+            { name: { contains: q, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+
+  if (query.resource === "submissions") {
+    const where: Prisma.SubmissionWhereInput = {
+      ...(query.eventSlug ? { event: { slug: query.eventSlug } } : {}),
+      ...(q
+        ? {
+            OR: [
+              { title: { contains: q, mode: "insensitive" } },
+              { team: { code: { contains: q, mode: "insensitive" } } },
+              { team: { name: { contains: q, mode: "insensitive" } } },
+            ],
+          }
+        : {}),
+    };
+    const [total, items] = await Promise.all([
+      db.submission.count({ where }),
+      db.submission.findMany({
+        where,
+        skip: query.offset,
+        take: query.limit,
+        orderBy: { createdAt: "desc" },
+        include: {
+          team: { select: { id: true, code: true, name: true } },
+          event: { select: { slug: true, name: true } },
+        },
+      }),
+    ]);
+    return {
+      resource: "submissions" as const,
+      total,
+      limit: query.limit,
+      offset: query.offset,
+      rows: items.map((s) => ({
+        id: s.id,
+        teamId: s.team.id,
+        teamCode: s.team.code,
+        teamName: s.team.name,
+        eventSlug: s.event.slug,
+        eventName: s.event.name,
+        type: s.type,
+        version: s.version,
+        title: s.title,
+        url: s.url,
+        fileName: s.fileNameOriginal,
+        reviewStatus: s.reviewStatus,
+        createdAt: s.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  if (query.resource === "checkins") {
+    const where: Prisma.CheckInWhereInput = Object.keys(teamFilter).length > 0 ? { team: teamFilter } : {};
+    const [total, items] = await Promise.all([
+      db.checkIn.count({ where }),
+      db.checkIn.findMany({
+        where,
+        skip: query.offset,
+        take: query.limit,
+        orderBy: { checkedInAt: "desc" },
+        include: {
+          team: { select: { id: true, code: true, name: true, event: { select: { slug: true, name: true } } } },
+          member: { select: { name: true, email: true, isLead: true } },
+        },
+      }),
+    ]);
+    return {
+      resource: "checkins" as const,
+      total,
+      limit: query.limit,
+      offset: query.offset,
+      rows: items.map((c) => ({
+        id: c.id,
+        teamId: c.team.id,
+        teamCode: c.team.code,
+        teamName: c.team.name,
+        eventSlug: c.team.event.slug,
+        eventName: c.team.event.name,
+        memberName: c.member.name,
+        memberEmail: c.member.email,
+        isLead: c.member.isLead,
+        checkedInAt: c.checkedInAt.toISOString(),
+      })),
+    };
+  }
+
+  const where: Prisma.CouponRedemptionWhereInput = Object.keys(teamFilter).length > 0 ? { team: teamFilter } : {};
+  const [total, items] = await Promise.all([
+    db.couponRedemption.count({ where }),
+    db.couponRedemption.findMany({
+      where,
+      skip: query.offset,
+      take: query.limit,
+      orderBy: { redeemedAt: "desc" },
+      include: {
+        team: { select: { id: true, code: true, name: true, event: { select: { slug: true, name: true } } } },
+        member: { select: { name: true, isLead: true } },
+        meal: { select: { name: true } },
+      },
+    }),
+  ]);
+  return {
+    resource: "coupons" as const,
+    total,
+    limit: query.limit,
+    offset: query.offset,
+    rows: items.map((r) => ({
+      id: r.id,
+      teamId: r.team.id,
+      teamCode: r.team.code,
+      teamName: r.team.name,
+      eventSlug: r.team.event.slug,
+      eventName: r.team.event.name,
+      memberName: r.member.name,
+      isLead: r.member.isLead,
+      mealName: r.meal.name,
+      redeemedAt: r.redeemedAt.toISOString(),
+    })),
+  };
 }
 
 export async function getAdminContentBundle() {

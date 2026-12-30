@@ -510,13 +510,50 @@ async function seedSettingsRulesFaqsTemplates() {
 }
 
 async function seedAccounts() {
-  if (process.env.NODE_ENV === "production") {
-    console.warn("Skipping default dev accounts in production NODE_ENV.");
+  const isProd = process.env.NODE_ENV === "production";
+
+  const envAdminEmail = process.env.SEED_SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+  const envAdminPassword = process.env.SEED_SUPER_ADMIN_PASSWORD;
+  const envDeskEmail = process.env.SEED_VOLUNTEER_EMAIL?.trim().toLowerCase();
+  const envDeskPassword = process.env.SEED_VOLUNTEER_PASSWORD;
+
+  if (isProd) {
+    if (envAdminEmail && envAdminPassword && envAdminPassword !== "ChangeMe-DevOnly-2027!") {
+      const adminHash = await hash(envAdminPassword, ARGON2_OPTIONS);
+      await prisma.user.upsert({
+        where: { email: envAdminEmail },
+        update: { passwordHash: adminHash, role: UserRole.SUPER_ADMIN, isActive: true, emailVerifiedAt: new Date() },
+        create: {
+          email: envAdminEmail,
+          passwordHash: adminHash,
+          role: UserRole.SUPER_ADMIN,
+          isActive: true,
+          emailVerifiedAt: new Date(),
+        },
+      });
+    } else {
+      console.warn("Skipping default SUPER_ADMIN in production (set SEED_SUPER_ADMIN_EMAIL & SEED_SUPER_ADMIN_PASSWORD to seed one).");
+    }
+
+    if (envDeskEmail && envDeskPassword && envDeskPassword !== "ChangeMe-DeskDev-2027!") {
+      const deskHash = await hash(envDeskPassword, ARGON2_OPTIONS);
+      await prisma.user.upsert({
+        where: { email: envDeskEmail },
+        update: { passwordHash: deskHash, role: UserRole.VOLUNTEER, isActive: true, emailVerifiedAt: new Date() },
+        create: {
+          email: envDeskEmail,
+          passwordHash: deskHash,
+          role: UserRole.VOLUNTEER,
+          isActive: true,
+          emailVerifiedAt: new Date(),
+        },
+      });
+    }
     return;
   }
 
-  const adminEmail = (process.env.SEED_SUPER_ADMIN_EMAIL ?? "admin@navasrushti.local").trim().toLowerCase();
-  const adminPassword = process.env.SEED_SUPER_ADMIN_PASSWORD ?? "ChangeMe-DevOnly-2027!";
+  const adminEmail = envAdminEmail || "admin@navasrushti.local";
+  const adminPassword = envAdminPassword || "ChangeMe-DevOnly-2027!";
   const adminHash = await hash(adminPassword, ARGON2_OPTIONS);
 
   await prisma.user.upsert({
@@ -531,8 +568,8 @@ async function seedAccounts() {
     },
   });
 
-  const deskEmail = (process.env.SEED_VOLUNTEER_EMAIL ?? "desk@navasrushti.local").trim().toLowerCase();
-  const deskPassword = process.env.SEED_VOLUNTEER_PASSWORD ?? "ChangeMe-DeskDev-2027!";
+  const deskEmail = envDeskEmail || "desk@navasrushti.local";
+  const deskPassword = envDeskPassword || "ChangeMe-DeskDev-2027!";
   const deskHash = await hash(deskPassword, ARGON2_OPTIONS);
 
   await prisma.user.upsert({

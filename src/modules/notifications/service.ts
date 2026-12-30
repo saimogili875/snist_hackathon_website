@@ -33,7 +33,14 @@ function recipientHashFor(value: string): string {
   return hashPiiForLookup(getEnv().PII_HASH_PEPPER, value);
 }
 
-async function resolveTargetTeams(filter: CampaignFilter) {
+function isPaymentReminderTemplateName(name: string): boolean {
+  return /payment[_-]?(reminder|link)/i.test(name);
+}
+
+async function resolveTargetTeams(
+  filter: CampaignFilter,
+  options?: { unpaidOnly?: boolean },
+) {
   const where: Prisma.TeamWhereInput = {};
   if (filter.teamIds && filter.teamIds.length > 0) {
     where.id = { in: filter.teamIds };
@@ -41,7 +48,12 @@ async function resolveTargetTeams(filter: CampaignFilter) {
   if (filter.eventSlug) {
     where.event = { slug: filter.eventSlug };
   }
-  if (filter.statuses && filter.statuses.length > 0) {
+  if (options?.unpaidOnly) {
+    const requested = filter.statuses?.filter((s) => UNPAID_STATUSES.includes(s));
+    where.status = {
+      in: requested && requested.length > 0 ? requested : UNPAID_STATUSES,
+    };
+  } else if (filter.statuses && filter.statuses.length > 0) {
     where.status = { in: filter.statuses };
   }
   if (filter.track) {
@@ -73,7 +85,8 @@ export async function previewCampaign(params: {
   const template = await db.messageTemplate.findUnique({ where: { id: params.templateId } });
   if (!template) throw new AppError(404, "TEMPLATE_NOT_FOUND", "Message template not found.");
 
-  const teams = await resolveTargetTeams(params.filter);
+  const unpaidOnly = isPaymentReminderTemplateName(template.name);
+  const teams = await resolveTargetTeams(params.filter, { unpaidOnly });
   const first = teams[0];
   const sampleLead = first?.members[0];
   const sampleVars: Record<string, string> = {
@@ -106,7 +119,8 @@ export async function createConfirmedCampaign(params: {
     throw new AppError(404, "TEMPLATE_NOT_FOUND", "Active message template not found.");
   }
 
-  const teams = await resolveTargetTeams(params.filter);
+  const unpaidOnly = isPaymentReminderTemplateName(template.name);
+  const teams = await resolveTargetTeams(params.filter, { unpaidOnly });
   const channels = channelsFromCampaign(params.channel);
   const now = new Date();
 
@@ -175,6 +189,265 @@ export async function createConfirmedCampaign(params: {
   });
 
   return { campaignId: campaign.id, recipientCount: teams.length, queuedDeliveries: queuedCount };
+}
+
+/**
+ * Admin-triggered payment link dispatch for an unpaid team (or all pending teams).
+ * Never sends to PAID/ON_HOLD/REJECTED/REFUNDED teams.
+ */
+export async function sendAdminPaymentLink(params: {
+  teamId?: string;
+  allPending?: boolean;
+  channel: CampaignChannel;
+  session: AuthSession;
+  ctx: RequestContext;
+}) {
+  let teams: Array<{
+    id: string;
+    code: string;
+    name: string;
+    status: TeamStatus;
+    leaderUserId: string;
+    event: { name: string; slug: string; feePaise: number };
+    members: Array<{ id: string; name: string; email: string; phoneE164: string }>;
+  }> = [];
+
+  if (params.teamId) {
+    const team = await db.team.findUnique({
+      where: { id: params.teamId },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        status: true,
+        leaderUserId: true,
+        event: { select: { name: true, slug: true, feePaise: true } },
+        members: {
+          where: { isLead: true },
+          take: 1,
+          select: { id: true, name: true, email: true, phoneE164: true },
+        },
+      },
+    });
+    if (!team) throw new AppError(404, "TEAM_NOT_FOUND", "Team not found.");
+    if (!UNPAID_STATUSES.includes(team.status)) {
+      throw new AppError(
+        400,
+        "TEAM_NOT_UNPAID",
+        `Payment links can only be sent to INCOMPLETE or PAYMENT_PENDING teams (current: ${team.status}).`,
+      );
+    }
+    teams = [team];
+  } else if (params.allPending) {
+    teams = await db.team.findMany({
+      where: {
+        status: { in: UNPAID_STATUSES },
+        event: { feePaise: { gt: 0 } },
+      },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        status: true,
+        leaderUserId: true,
+        event: { select: { name: true, slug: true, feePaise: true } },
+        members: {
+          where: { isLead: true },
+          take: 1,
+          select: { id: true, name: true, email: true, phoneE164: true },
+        },
+      },
+    });
+  }
+
+  const channels = channelsFromCampaign(params.channel);
+  const now = new Date();
+  const appUrl = getEnv().APP_URL.replace(/\/+$/, "");
+  let sentCount = 0;
+  let failedCount = 0;
+  let skippedCount = 0;
+  const errors: string[] = [];
+
+  for (const team of teams) {
+    const lead = team.members[0];
+    if (!lead) continue;
+    const paymentUrl = `${appUrl}/dashboard/${team.event.slug}`;
+
+    for (const ch of channels) {
+      const contact = ch === NotificationChannel.WHATSAPP ? lead.phoneE164 : lead.email;
+      const rHash = recipientHashFor(contact);
+      const dedupeKey = `paylink:${team.id}:${now.getTime()}:${ch}`;
+      const masked = ch === NotificationChannel.WHATSAPP ? maskPhone(contact) : maskEmail(contact);
+
+      if (ch === NotificationChannel.WHATSAPP) {
+        const activeConsent = await db.consent.findFirst({
+          where: {
+            teamMemberId: lead.id,
+            channel: ConsentChannel.WHATSAPP,
+            withdrawnAt: null,
+          },
+          select: { id: true },
+        });
+        if (!activeConsent) {
+          await db.notificationDelivery.create({
+            data: {
+              teamId: team.id,
+              teamMemberId: lead.id,
+              userId: team.leaderUserId,
+              channel: ch,
+              purpose: "PAYMENT_LINK",
+              recipientMasked: masked,
+              recipientHash: rHash,
+              dedupeKey,
+              templateName: "payment_reminder_whatsapp",
+              payloadJson: { leadName: lead.name, teamName: team.name, teamCode: team.code, eventName: team.event.name, paymentUrl },
+              scheduledFor: now,
+              status: DeliveryStatus.SKIPPED_OPT_OUT,
+              lastError: "NO_WHATSAPP_CONSENT",
+            },
+          });
+          skippedCount++;
+          continue;
+        }
+
+        try {
+          const wa = await getWhatsAppProvider().sendTemplate({
+            toE164: lead.phoneE164,
+            templateName: "payment_reminder_whatsapp",
+            languageCode: "en",
+            bodyParameters: [lead.name, team.name, team.code, team.event.name, paymentUrl],
+            dedupeKey,
+          });
+          await db.notificationDelivery.create({
+            data: {
+              teamId: team.id,
+              teamMemberId: lead.id,
+              userId: team.leaderUserId,
+              channel: ch,
+              purpose: "PAYMENT_LINK",
+              recipientMasked: masked,
+              recipientHash: rHash,
+              dedupeKey,
+              templateName: "payment_reminder_whatsapp",
+              payloadJson: { leadName: lead.name, teamName: team.name, teamCode: team.code, eventName: team.event.name, paymentUrl },
+              scheduledFor: now,
+              status: DeliveryStatus.SENT,
+              providerMessageId: wa.providerMessageId,
+              sentAt: now,
+              attempts: 1,
+            },
+          });
+          sentCount++;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message.slice(0, 240) : "WHATSAPP_SEND_FAILED";
+          await db.notificationDelivery.create({
+            data: {
+              teamId: team.id,
+              teamMemberId: lead.id,
+              userId: team.leaderUserId,
+              channel: ch,
+              purpose: "PAYMENT_LINK",
+              recipientMasked: masked,
+              recipientHash: rHash,
+              dedupeKey,
+              templateName: "payment_reminder_whatsapp",
+              payloadJson: { leadName: lead.name, teamName: team.name, teamCode: team.code, eventName: team.event.name, paymentUrl },
+              scheduledFor: now,
+              status: DeliveryStatus.FAILED,
+              lastError: msg,
+              failedAt: now,
+              attempts: 1,
+            },
+          });
+          failedCount++;
+          errors.push(`WhatsApp (${team.code}): ${msg}`);
+        }
+      } else {
+        try {
+          const subject = `NavaSrushti'27 — Complete Payment for ${team.code}`;
+          const bodyText = `Hi ${lead.name},\n\nYour team ${team.name} (${team.code}) for ${team.event.name} is saved and awaiting payment.\n\nComplete your registration payment here: ${paymentUrl}\n\nRegards,\nNavaSrushti'27 Team`;
+          const branded = renderBrandedEmail({
+            title: `Complete Payment — ${team.code}`,
+            bodyHtml: `<p style="margin:0 0 12px 0;color:#C2B9A5;">Hi ${lead.name.replace(/</g, "&lt;")},</p><p style="margin:0 0 16px 0;color:#C2B9A5;">Your team <strong>${team.name.replace(/</g, "&lt;")}</strong> (<span style="color:#E7C97C;">${team.code}</span>) for ${team.event.name.replace(/</g, "&lt;")} is awaiting payment confirmation.</p><p style="margin:18px 0;"><a href="${paymentUrl}" style="display:inline-block;padding:10px 18px;background-color:#D4AF5A;color:#000000;text-decoration:none;font-weight:bold;border-radius:2px;">Complete Payment Now</a></p>`,
+            bodyText,
+          });
+          const res = await getEmailProvider().send({
+            to: lead.email,
+            subject,
+            html: branded.html,
+            text: branded.text,
+            dedupeKey,
+          });
+          await db.notificationDelivery.create({
+            data: {
+              teamId: team.id,
+              teamMemberId: lead.id,
+              userId: team.leaderUserId,
+              channel: ch,
+              purpose: "PAYMENT_LINK",
+              recipientMasked: masked,
+              recipientHash: rHash,
+              dedupeKey,
+              templateName: "admin_payment_link_email",
+              payloadJson: { leadName: lead.name, teamName: team.name, teamCode: team.code, eventName: team.event.name, paymentUrl },
+              scheduledFor: now,
+              status: DeliveryStatus.SENT,
+              providerMessageId: res.providerMessageId,
+              sentAt: now,
+              attempts: 1,
+            },
+          });
+          sentCount++;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message.slice(0, 240) : "EMAIL_SEND_FAILED";
+          await db.notificationDelivery.create({
+            data: {
+              teamId: team.id,
+              teamMemberId: lead.id,
+              userId: team.leaderUserId,
+              channel: ch,
+              purpose: "PAYMENT_LINK",
+              recipientMasked: masked,
+              recipientHash: rHash,
+              dedupeKey,
+              templateName: "admin_payment_link_email",
+              payloadJson: { leadName: lead.name, teamName: team.name, teamCode: team.code, eventName: team.event.name, paymentUrl },
+              scheduledFor: now,
+              status: DeliveryStatus.FAILED,
+              lastError: msg,
+              failedAt: now,
+              attempts: 1,
+            },
+          });
+          failedCount++;
+          errors.push(`Email (${team.code}): ${msg}`);
+        }
+      }
+    }
+  }
+
+  await writeAuditLog({
+    session: params.session,
+    action: "ADMIN_PAYMENT_LINK_SENT",
+    targetType: params.teamId ? "Team" : "Campaign",
+    targetId: params.teamId ?? null,
+    after: {
+      channel: params.channel,
+      targetedTeams: teams.length,
+      sentCount,
+      failedCount,
+      skippedCount,
+    },
+    ctx: params.ctx,
+  });
+
+  return {
+    targetedTeams: teams.length,
+    sentCount,
+    failedCount,
+    skippedCount,
+    errors,
+  };
 }
 
 /**
