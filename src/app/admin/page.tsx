@@ -10,12 +10,12 @@ export const metadata = {
 
 export default async function AdminPage() {
   const session = await getServerSession();
-  if (!session) redirect("/auth/login");
+  if (!session) redirect("/admin/login");
   if (session.role === UserRole.VOLUNTEER || session.role === UserRole.ORGANISER) {
     redirect("/desk");
   }
   if (session.role !== UserRole.SUPER_ADMIN) {
-    redirect("/auth/login");
+    redirect("/admin/login");
   }
 
   const summary = await getAdminReportsSummary();

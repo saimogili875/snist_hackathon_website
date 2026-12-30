@@ -51,9 +51,12 @@ export function SiteFooter() {
                   navasrushti@sreenidhi.edu.in
                 </a>
               </li>
-              <li className="pt-2">
+              <li className="pt-2 flex flex-wrap items-center gap-4">
                 <Link href="/privacy" className="underline underline-offset-4 hover:text-[var(--gold-bright)]">
                   Privacy Notice &amp; DPDP Consent
+                </Link>
+                <Link href="/admin/login" className="underline underline-offset-4 hover:text-[var(--gold-bright)]">
+                  Admin Login
                 </Link>
               </li>
             </ul>
