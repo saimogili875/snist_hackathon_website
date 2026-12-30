@@ -88,6 +88,8 @@ export function RegisterForm({
     if (index === 0 && field === "email") {
       setVerificationToken(null);
       setOtpSent(false);
+      setOtpCode("");
+      setOtpCooldown(0);
       setOtpStatus(null);
     }
   }

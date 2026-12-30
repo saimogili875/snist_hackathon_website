@@ -5,6 +5,7 @@ import {
   generateOpaqueToken,
   hashPassword,
   hmacSha256Hex,
+  maskEmail,
   normalizeEmail,
   timingSafeEqualStrings,
   verifyDummyPassword,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/crypto";
 import { getEnv } from "@/lib/env";
 import { AppError } from "@/lib/errors";
+import { logger } from "@/lib/logger";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getEmailProvider } from "@/providers/email";
 import { renderOtpEmail } from "@/providers/email/templates/branded";
@@ -66,7 +68,12 @@ async function sendOtpEmailOrReleaseChallenge(params: {
       html: params.html,
       text: params.text,
     });
-  } catch {
+  } catch (err) {
+    logger.error("Failed to send OTP email", {
+      otpId: params.otpId,
+      recipientMasked: maskEmail(params.to),
+      error: err instanceof Error ? err.message : "Unknown email error",
+    });
     const now = new Date();
     await db.otp.update({
       where: { id: params.otpId },

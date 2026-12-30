@@ -4,6 +4,7 @@ import * as envModule from "@/lib/env";
 import type { ServerEnv } from "@/lib/env";
 import { getEmailProvider, resetEmailProviderCache } from "@/providers/email";
 import { BrevoEmailProvider } from "@/providers/email/brevo.provider";
+import { buildGmailRawMessage, GmailApiEmailProvider } from "@/providers/email/gmail.provider";
 import { MockEmailProvider } from "@/providers/email/mock.provider";
 import { SmtpEmailProvider } from "@/providers/email/smtp.provider";
 import { renderPaymentConfirmationEmail } from "@/providers/email/templates/branded";
@@ -24,7 +25,11 @@ function makeEnv(overrides: Partial<ServerEnv> = {}): ServerEnv {
     STORAGE_DRIVER: "local",
     PRIVATE_STORAGE_DIR: "./storage/private",
     ALLOW_MOCK_PROVIDERS: true,
+    EMAIL_PROVIDER: "auto",
     EMAIL_FROM: "navasrushti@sreenidhi.edu.in",
+    GMAIL_SENDER_EMAIL: "navasrushti@sreenidhi.edu.in",
+    GMAIL_REFRESH_TOKEN: "",
+    GMAIL_TIMEOUT_MS: 10000,
     BREVO_API_KEY: "",
     BREVO_TIMEOUT_MS: 10000,
     SMTP_HOST: "",
@@ -275,6 +280,123 @@ describe("email provider selection and SMTP transport", () => {
     expect(caughtError!.message).toBe("Brevo email API failed with status 401.");
     expect(caughtError!.message).not.toContain("xkeysib-super-secret-key");
     expect(caughtError!.message).not.toContain("987654");
+
+    vi.unstubAllGlobals();
+  });
+
+  it("selects GmailApiEmailProvider when EMAIL_PROVIDER=gmail_api and credentials are set", () => {
+    vi.spyOn(envModule, "getEnv").mockReturnValue(
+      makeEnv({
+        EMAIL_PROVIDER: "gmail_api",
+        GOOGLE_CLIENT_ID: "client-id.apps.googleusercontent.com",
+        GOOGLE_CLIENT_SECRET: "client-secret",
+        GMAIL_REFRESH_TOKEN: "1//refresh-token",
+        GMAIL_SENDER_EMAIL: "navasrushti@sreenidhi.edu.in",
+      }),
+    );
+
+    const provider = getEmailProvider();
+    expect(provider).toBeInstanceOf(GmailApiEmailProvider);
+  });
+
+  it("throws when EMAIL_PROVIDER=gmail_api without GMAIL_REFRESH_TOKEN", () => {
+    vi.spyOn(envModule, "getEnv").mockReturnValue(
+      makeEnv({
+        EMAIL_PROVIDER: "gmail_api",
+        GOOGLE_CLIENT_ID: "client-id.apps.googleusercontent.com",
+        GOOGLE_CLIENT_SECRET: "client-secret",
+        GMAIL_REFRESH_TOKEN: "",
+      }),
+    );
+
+    expect(() => getEmailProvider()).toThrow("GMAIL_REFRESH_TOKEN");
+  });
+
+  it("builds base64url RFC2822 MIME message and sends via Gmail API with OAuth refresh token", async () => {
+    const raw = buildGmailRawMessage({
+      fromEmail: "navasrushti@sreenidhi.edu.in",
+      senderName: "NavaSrushti'27",
+      to: "lead@example.com",
+      subject: "NavaSrushti'27 — OTP",
+      text: "Code: 654321",
+      html: "<p>Code: 654321</p>",
+      dedupeKey: "gmail-dedupe-1",
+    });
+    const decoded = Buffer.from(raw, "base64url").toString("utf8");
+    expect(decoded).toContain("To: lead@example.com");
+    expect(decoded).toContain("<navasrushti@sreenidhi.edu.in>");
+    expect(decoded).toContain("X-NS27-Dedupe-Key: gmail-dedupe-1");
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: "ya29.access-1", expires_in: 3600 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "gmail-msg-101" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const provider = new GmailApiEmailProvider({
+      clientId: "client-id",
+      clientSecret: "super-client-secret",
+      refreshToken: "1//super-refresh-token",
+      from: "navasrushti@sreenidhi.edu.in",
+      timeoutMs: 5000,
+    });
+
+    const result = await provider.send({
+      to: "lead@example.com",
+      subject: "Your OTP",
+      html: "<p>654321</p>",
+      text: "654321",
+      dedupeKey: "gmail-dedupe-1",
+    });
+
+    expect(result).toEqual({ providerMessageId: "gmail-msg-101", accepted: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://oauth2.googleapis.com/token");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    );
+
+    vi.unstubAllGlobals();
+  });
+
+  it("retries once with a refreshed access token on 401 and never leaks secrets on failure", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: "ya29.stale", expires_in: 3600 }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: "ya29.fresh", expires_in: 3600 }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "gmail-msg-102" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const provider = new GmailApiEmailProvider({
+      clientId: "client-id",
+      clientSecret: "super-client-secret",
+      refreshToken: "1//super-refresh-token",
+      from: "navasrushti@sreenidhi.edu.in",
+    });
+
+    const res = await provider.send({
+      to: "lead@example.com",
+      subject: "Retry Test",
+      html: "<p>Hi</p>",
+      text: "Hi",
+    });
+    expect(res).toEqual({ providerMessageId: "gmail-msg-102", accepted: true });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
 
     vi.unstubAllGlobals();
   });

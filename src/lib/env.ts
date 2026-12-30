@@ -33,7 +33,13 @@ const serverEnvSchema = z.object({
   WHATSAPP_APP_SECRET: z.string().optional(),
   WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
 
+  EMAIL_PROVIDER: z
+    .enum(["auto", "gmail_api", "brevo", "smtp", "mock"])
+    .default("auto"),
   EMAIL_FROM: z.string().email().default("navasrushti@sreenidhi.edu.in"),
+  GMAIL_SENDER_EMAIL: z.string().email().optional(),
+  GMAIL_REFRESH_TOKEN: z.string().optional(),
+  GMAIL_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
   BREVO_API_KEY: z.string().optional(),
   BREVO_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
   SMTP_HOST: z.string().optional(),

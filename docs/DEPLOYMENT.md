@@ -21,7 +21,7 @@ Start from [`.env.example`](../.env.example). Every secret must be uniquely gene
 - Live provider keys:
   - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
   - `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`
-  - `EMAIL_FROM=navasrushti@sreenidhi.edu.in`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`
+  - `EMAIL_PROVIDER=gmail_api`, `EMAIL_FROM=navasrushti@sreenidhi.edu.in`, `GMAIL_SENDER_EMAIL=navasrushti@sreenidhi.edu.in`, `GMAIL_REFRESH_TOKEN` (uses HTTPS Gmail API on port 443, compatible with Render Free; register `https://<domain>/api/auth/gmail/callback` in Google Cloud Console and visit `/api/auth/gmail/start` as `SUPER_ADMIN` to generate the refresh token)
   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
   - `GROK_API_KEY`, `GROK_MODEL`, `CHATBOT_DAILY_BUDGET_USD`
 
