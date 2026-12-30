@@ -10,11 +10,15 @@ import {
   settleRefundedPayment,
 } from "@/modules/payments/settlement";
 
+const STALE_RECEIVED_MS = 60_000;
+
 /**
  * Processes a Razorpay webhook strictly in this order:
  * 1) Verify HMAC-SHA256 signature on RAW body bytes BEFORE parsing JSON.
  * 2) Parse JSON & validate schema.
- * 3) Deduplicate by (RAZORPAY, provider_event_id) in webhook_events.
+ * 3) Deduplicate by (RAZORPAY, provider_event_id) in webhook_events, atomically
+ *    reclaiming FAILED or stale RECEIVED rows on retry while skipping PROCESSED
+ *    and active in-flight deliveries.
  * 4) Apply monotonic transactional settlement.
  */
 export async function processRazorpayWebhook(params: {
@@ -62,9 +66,50 @@ export async function processRazorpayWebhook(params: {
     webhookRowId = created.id;
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      return { ok: true, duplicate: true, eventType: payload.event };
+      const existing = await db.webhookEvent.findUnique({
+        where: {
+          provider_providerEventId: {
+            provider: WebhookProvider.RAZORPAY,
+            providerEventId,
+          },
+        },
+        select: { id: true, processingStatus: true },
+      });
+
+      if (!existing || existing.processingStatus === WebhookProcessingStatus.PROCESSED) {
+        return { ok: true, duplicate: true, eventType: payload.event };
+      }
+
+      const now = new Date();
+      const staleCutoff = new Date(now.getTime() - STALE_RECEIVED_MS);
+      const claimed = await db.webhookEvent.updateMany({
+        where: {
+          id: existing.id,
+          OR: [
+            { processingStatus: WebhookProcessingStatus.FAILED },
+            {
+              processingStatus: WebhookProcessingStatus.RECEIVED,
+              receivedAt: { lte: staleCutoff },
+            },
+          ],
+        },
+        data: {
+          processingStatus: WebhookProcessingStatus.RECEIVED,
+          receivedAt: now,
+          errorMessage: null,
+          rawBody: params.rawBody,
+          payloadJson: payload as unknown as Prisma.InputJsonValue,
+        },
+      });
+
+      if (claimed.count === 0) {
+        return { ok: true, duplicate: true, eventType: payload.event };
+      }
+
+      webhookRowId = existing.id;
+    } else {
+      throw err;
     }
-    throw err;
   }
 
   try {
@@ -106,6 +151,7 @@ export async function processRazorpayWebhook(params: {
       data: {
         processingStatus: WebhookProcessingStatus.PROCESSED,
         processedAt: new Date(),
+        errorMessage: null,
       },
     });
   } catch (err) {

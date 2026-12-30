@@ -342,4 +342,125 @@ describe.skipIf(!hasDb)("Payments, forged/replayed/out-of-order webhooks & recon
     expect(t2After.status).toBe(TeamStatus.PAID);
     expect(t2OrderAfter.status).toBe(OrderStatus.PAID);
   });
+
+  it("reprocesses FAILED and stale RECEIVED webhooks safely across concurrent retries, while skipping PROCESSED", async () => {
+    const u4 = await prisma.user.create({
+      data: { email: `pay4-${suffix}@test.local`, role: UserRole.STUDENT },
+    });
+    const t4 = await prisma.team.create({
+      data: {
+        eventId: hackEventId,
+        leaderUserId: u4.id,
+        code: `NS27-HK-W${suffix}`,
+        name: `PayWhRetry-${suffix}`,
+        status: TeamStatus.INCOMPLETE,
+      },
+    });
+    const s4: AuthSession = {
+      sessionId: crypto.randomUUID(),
+      userId: u4.id,
+      email: u4.email,
+      role: UserRole.STUDENT,
+      csrfSecret: "csrf",
+      expiresAt: new Date(Date.now() + 3600_000),
+    };
+    const order4 = await createOrReuseOrder(t4.id, s4, ctx);
+
+    const retryEventId = `evt_retry_failed_${suffix}`;
+    const capturedBody = JSON.stringify({
+      event: "payment.captured",
+      payload: {
+        payment: {
+          entity: {
+            id: `pay_wh_retry_${suffix}`,
+            order_id: order4.razorpayOrderId,
+            amount: order4.amountPaise,
+            currency: order4.currency,
+            status: "captured",
+            method: "upi",
+          },
+        },
+      },
+    });
+    const sig = mockRzp.signWebhookBody(capturedBody);
+
+    try {
+      // 1. Seed a prior FAILED webhook delivery for the same providerEventId
+      await prisma.webhookEvent.create({
+        data: {
+          provider: "RAZORPAY",
+          providerEventId: retryEventId,
+          eventType: "payment.captured",
+          signatureValid: true,
+          rawBody: capturedBody,
+          processingStatus: "FAILED",
+          errorMessage: "Simulated transient DB timeout",
+        },
+      });
+
+      // 2. Concurrent retries against FAILED: exactly one processes, the other sees duplicate: true
+      const [r1, r2] = await Promise.all([
+        processRazorpayWebhook({ rawBody: capturedBody, signature: sig, eventIdHeader: retryEventId }),
+        processRazorpayWebhook({ rawBody: capturedBody, signature: sig, eventIdHeader: retryEventId }),
+      ]);
+      expect([r1.duplicate, r2.duplicate].sort()).toEqual([false, true]);
+
+      const t4After = await prisma.team.findUniqueOrThrow({ where: { id: t4.id } });
+      expect(t4After.status).toBe(TeamStatus.PAID);
+
+      const whAfter = await prisma.webhookEvent.findUniqueOrThrow({
+        where: { provider_providerEventId: { provider: "RAZORPAY", providerEventId: retryEventId } },
+      });
+      expect(whAfter.processingStatus).toBe("PROCESSED");
+      expect(whAfter.errorMessage).toBeNull();
+
+      // 3. Subsequent retry of PROCESSED is skipped
+      const r3 = await processRazorpayWebhook({
+        rawBody: capturedBody,
+        signature: sig,
+        eventIdHeader: retryEventId,
+      });
+      expect(r3.duplicate).toBe(true);
+
+      // 4. Fresh RECEIVED (<60s) is skipped, stale RECEIVED (>60s) is reclaimed
+      const staleEventId = `evt_retry_stale_${suffix}`;
+      await prisma.webhookEvent.create({
+        data: {
+          provider: "RAZORPAY",
+          providerEventId: staleEventId,
+          eventType: "payment.captured",
+          signatureValid: true,
+          rawBody: capturedBody,
+          processingStatus: "RECEIVED",
+          receivedAt: new Date(), // fresh
+        },
+      });
+      const freshRes = await processRazorpayWebhook({
+        rawBody: capturedBody,
+        signature: sig,
+        eventIdHeader: staleEventId,
+      });
+      expect(freshRes.duplicate).toBe(true);
+
+      await prisma.webhookEvent.update({
+        where: { provider_providerEventId: { provider: "RAZORPAY", providerEventId: staleEventId } },
+        data: { receivedAt: new Date(Date.now() - 120_000) },
+      });
+      const staleRes = await processRazorpayWebhook({
+        rawBody: capturedBody,
+        signature: sig,
+        eventIdHeader: staleEventId,
+      });
+      expect(staleRes.duplicate).toBe(false);
+    } finally {
+      await prisma.webhookEvent.deleteMany({
+        where: { providerEventId: { in: [retryEventId, `evt_retry_stale_${suffix}`] } },
+      });
+      await prisma.payment.deleteMany({ where: { teamId: t4.id } });
+      await prisma.order.deleteMany({ where: { teamId: t4.id } });
+      await prisma.qrToken.deleteMany({ where: { teamId: t4.id } });
+      await prisma.team.deleteMany({ where: { id: t4.id } });
+      await prisma.user.deleteMany({ where: { id: u4.id } });
+    }
+  });
 });

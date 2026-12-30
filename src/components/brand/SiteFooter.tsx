@@ -55,6 +55,15 @@ export function SiteFooter() {
                 <Link href="/privacy" className="underline underline-offset-4 hover:text-[var(--gold-bright)]">
                   Privacy Notice &amp; DPDP Consent
                 </Link>
+                <Link href="/terms" className="underline underline-offset-4 hover:text-[var(--gold-bright)]">
+                  Terms &amp; Conditions
+                </Link>
+                <Link href="/refund-policy" className="underline underline-offset-4 hover:text-[var(--gold-bright)]">
+                  Refund Policy
+                </Link>
+                <Link href="/contact" className="underline underline-offset-4 hover:text-[var(--gold-bright)]">
+                  Contact Us
+                </Link>
                 <Link href="/admin/login" className="underline underline-offset-4 hover:text-[var(--gold-bright)]">
                   Admin Login
                 </Link>
