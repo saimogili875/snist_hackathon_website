@@ -39,12 +39,13 @@ export const memberInputSchema = z.object({
 // .strict() rejects unexpected client-supplied fields like status, role, feePaise, or leaderUserId.
 export const registerTeamSchema = z
   .object({
-    eventSlug: z.enum(["hackathon", "ideathon"]),
+    eventSlug: z.enum(["podcast", "hackathon", "ideathon"]),
     teamName: z
       .string()
       .trim()
-      .min(3, "Team name must be at least 3 characters.")
-      .max(80, "Team name must be at most 80 characters."),
+      .max(80, "Team name must be at most 80 characters.")
+      .optional()
+      .default(""),
     password: passwordSchema.optional(),
     verificationToken: z.string().min(20).max(512),
     members: z.array(memberInputSchema).min(1).max(10),
@@ -54,6 +55,15 @@ export const registerTeamSchema = z
     whatsappOptIn: z.boolean().default(false),
     emailUpdatesOptIn: z.boolean().default(true),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.eventSlug !== "podcast" && data.teamName.trim().length < 3) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["teamName"],
+        message: "Team name must be at least 3 characters.",
+      });
+    }
+  });
 
 export type RegisterTeamInput = z.infer<typeof registerTeamSchema>;

@@ -130,7 +130,7 @@ export interface TeamDashboardPayload {
  * Never returns whatsappCommunityUrl or FOOD_COUPON QR unless status === PAID.
  */
 export async function getStudentDashboardBySlug(
-  eventSlug: "hackathon" | "ideathon",
+  eventSlug: "podcast" | "hackathon" | "ideathon",
   session: AuthSession,
 ): Promise<TeamDashboardPayload | null> {
   const event = await db.event.findUnique({ where: { slug: eventSlug } });

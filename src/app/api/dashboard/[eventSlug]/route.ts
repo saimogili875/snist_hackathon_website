@@ -11,7 +11,7 @@ export async function GET(
   try {
     const session = await requireAuth(request);
     const { eventSlug } = await context.params;
-    if (eventSlug !== "hackathon" && eventSlug !== "ideathon") {
+    if (eventSlug !== "hackathon" && eventSlug !== "ideathon" && eventSlug !== "podcast") {
       throw new AppError(404, "EVENT_NOT_FOUND", "Dashboard not found.");
     }
     const payload = await getStudentDashboardBySlug(eventSlug, session);

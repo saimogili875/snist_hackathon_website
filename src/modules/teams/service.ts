@@ -88,8 +88,8 @@ export async function registerTeam(
   const event = await db.event.findUnique({
     where: { slug: input.eventSlug },
   });
-  if (!event || event.type === EventType.PODCAST) {
-    throw new AppError(400, "INVALID_EVENT", "Selected event is not open for team registration.");
+  if (!event) {
+    throw new AppError(400, "INVALID_EVENT", "Selected event is not open for registration.");
   }
   if (!event.registrationOpen || event.registrationDeadline.getTime() < Date.now()) {
     throw new AppError(400, "REGISTRATION_CLOSED", "Registration for this event has closed.");
@@ -188,20 +188,34 @@ export async function registerTeam(
         isNewUser = true;
       }
 
-      const trimmedTeamName = input.teamName.trim();
-      const duplicateName = await tx.team.findFirst({
-        where: {
-          eventId: event.id,
-          name: { equals: trimmedTeamName, mode: "insensitive" },
-        },
-        select: { id: true },
-      });
-      if (duplicateName) {
-        throw new AppError(
-          409,
-          "TEAM_NAME_TAKEN",
-          "That team name is already taken for this event. Please choose another.",
-        );
+      let trimmedTeamName: string;
+      if (event.type === EventType.PODCAST) {
+        const base = `Solo - ${lead.name.trim()}`.slice(0, 60);
+        const emailTag = leadEmail.split("@")[0]?.slice(0, 14) ?? "user";
+        const candidate = `${base} (${emailTag})`.slice(0, 80);
+        const clash = await tx.team.findFirst({
+          where: { eventId: event.id, name: { equals: candidate, mode: "insensitive" } },
+          select: { id: true },
+        });
+        trimmedTeamName = clash
+          ? `${base.slice(0, 50)}-${Date.now().toString(36)}`.slice(0, 80)
+          : candidate;
+      } else {
+        trimmedTeamName = input.teamName.trim();
+        const duplicateName = await tx.team.findFirst({
+          where: {
+            eventId: event.id,
+            name: { equals: trimmedTeamName, mode: "insensitive" },
+          },
+          select: { id: true },
+        });
+        if (duplicateName) {
+          throw new AppError(
+            409,
+            "TEAM_NAME_TAKEN",
+            "That team name is already taken for this event. Please choose another.",
+          );
+        }
       }
 
       const code = await allocateTeamCode(tx, event.id, event.codePrefix);

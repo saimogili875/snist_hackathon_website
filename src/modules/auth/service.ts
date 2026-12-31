@@ -614,6 +614,7 @@ export async function resolveDefaultRedirectForUser(
     orderBy: { createdAt: "desc" },
   });
   const first = teams[0];
+  if (first?.event.slug === "podcast") return "/dashboard/podcast";
   if (first?.event.slug === "ideathon") return "/dashboard/ideathon";
   if (first?.event.slug === "hackathon") return "/dashboard/hackathon";
   return "/auth/register";

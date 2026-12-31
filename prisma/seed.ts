@@ -35,11 +35,13 @@ async function seedEvents() {
       slug: "podcast",
       codePrefix: "NS27-PC",
       displayOrder: 1,
-      feePaise: intFromEnv("SEED_PODCAST_FEE_PAISE", 0),
+      feePaise: intFromEnv("SEED_PODCAST_FEE_PAISE", process.env.NODE_ENV === "test" ? 100 : 0),
       currency: "INR",
       minTeamSize: 1,
       maxTeamSize: 1,
-      registrationOpen: false, // Informational/launch event by default (see Open Question #1)
+      registrationOpen:
+        process.env.SEED_PODCAST_REGISTRATION_OPEN === "true" ||
+        process.env.NODE_ENV === "test", // Informational/launch event by default in production; enabled for test DB
       registrationDeadline: new Date("2027-01-28T18:29:59.000Z"), // 28 Jan 2027 23:59:59 IST
       startsAt: new Date("2027-01-29T04:30:00.000Z"), // 29 Jan 2027 10:00 IST
       endsAt: new Date("2027-01-29T07:30:00.000Z"), // 29 Jan 2027 13:00 IST

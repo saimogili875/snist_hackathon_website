@@ -198,7 +198,7 @@ export function PostSavePaymentPanel({
         )}
 
         <Link
-          href={team.eventSlug === "ideathon" ? "/dashboard/ideathon" : "/dashboard/hackathon"}
+          href={`/dashboard/${team.eventSlug}`}
           className="inline-flex min-h-[44px] items-center rounded-sm border border-[var(--border-default)] px-5 text-sm text-[var(--text-primary)] hover:border-[var(--gold)]"
         >
           Go to Dashboard

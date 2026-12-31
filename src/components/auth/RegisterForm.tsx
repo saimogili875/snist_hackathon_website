@@ -45,17 +45,19 @@ export function RegisterForm({
   signedInEmail,
   reason,
 }: {
-  defaultEvent?: "hackathon" | "ideathon";
+  defaultEvent?: "podcast" | "hackathon" | "ideathon";
   signedInEmail?: string | null;
   reason?: string;
 }) {
-  const [eventSlug, setEventSlug] = useState<"hackathon" | "ideathon">(defaultEvent);
+  const [eventSlug, setEventSlug] = useState<"podcast" | "hackathon" | "ideathon">(defaultEvent);
+  const isSolo = eventSlug === "podcast";
   const [teamName, setTeamName] = useState("");
   const [password, setPassword] = useState("");
-  const [members, setMembers] = useState<MemberDraft[]>([
-    { ...emptyMember(), email: signedInEmail ?? "" },
-    emptyMember(),
-  ]);
+  const [members, setMembers] = useState<MemberDraft[]>(
+    defaultEvent === "podcast"
+      ? [{ ...emptyMember(), email: signedInEmail ?? "" }]
+      : [{ ...emptyMember(), email: signedInEmail ?? "" }, emptyMember()],
+  );
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [whatsappOptIn, setWhatsappOptIn] = useState(false);
 
@@ -167,14 +169,15 @@ export function RegisterForm({
       return;
     }
 
+    const visibleMembers = isSolo ? members.slice(0, 1) : members;
     setSaving(true);
     try {
       const payload = {
         eventSlug,
-        teamName,
+        ...(isSolo ? {} : { teamName }),
         ...(signedInEmail ? {} : { password }),
         verificationToken,
-        members: members.map((m, i) => ({
+        members: visibleMembers.map((m, i) => ({
           ...m,
           isLead: i === 0,
         })),
@@ -217,11 +220,11 @@ export function RegisterForm({
         Save Team First, Then Pay
       </p>
       <h1 id="main-content" tabIndex={-1} className="font-brand mt-2 text-3xl font-semibold text-[var(--gold)] sm:text-4xl">
-        Register Your Team
+        {isSolo ? "Individual Registration" : "Register Your Team"}
       </h1>
       <p className="mt-2 text-sm text-[var(--text-secondary)]">
-        Ideathon and Hackathon are separate team records and dashboards. The same
-        email may join both events.
+        Each event maintains its own registration record and dashboard. The same
+        email may join multiple events.
       </p>
 
       {error && (
@@ -240,9 +243,21 @@ export function RegisterForm({
           <legend className="text-sm font-semibold text-[var(--text-primary)]">
             Choose Event
           </legend>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {(["ideathon", "hackathon"] as const).map((slug) => {
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            {(["podcast", "ideathon", "hackathon"] as const).map((slug) => {
               const active = eventSlug === slug;
+              const title =
+                slug === "podcast"
+                  ? "Podcast & Launch"
+                  : slug === "ideathon"
+                    ? "Ideathon"
+                    : "36-Hour National Hackathon";
+              const dateLabel =
+                slug === "podcast"
+                  ? "29 Jan 2027"
+                  : slug === "ideathon"
+                    ? "19 Feb 2027"
+                    : "27–28 Feb 2027";
               return (
                 <label
                   key={slug}
@@ -257,16 +272,26 @@ export function RegisterForm({
                     name="eventSlug"
                     value={slug}
                     checked={active}
-                    onChange={() => setEventSlug(slug)}
+                    onChange={() => {
+                      setEventSlug(slug);
+                      if (slug !== "podcast") {
+                        setMembers((prev) => (prev.length < 2 ? [...prev, emptyMember()] : prev));
+                      }
+                    }}
                     className="mt-1 accent-[#D4AF5A]"
                   />
                   <span>
                     <span className="font-brand block text-lg font-semibold text-[var(--text-primary)]">
-                      {slug === "ideathon" ? "Ideathon" : "36-Hour National Hackathon"}
+                      {title}
                     </span>
                     <span className="block text-xs text-[var(--text-muted)]">
-                      {slug === "ideathon" ? "19 Feb 2027" : "27–28 Feb 2027"}
+                      {dateLabel}
                     </span>
+                    {slug === "podcast" && (
+                      <span className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-[var(--border-gold)] bg-[#D4AF5A]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--gold-bright)]">
+                        Solo Registration
+                      </span>
+                    )}
                     {slug === "ideathon" && (
                       <span className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--teal-text)]">
                         <span className="h-1.5 w-1.5 rounded-full bg-[var(--teal-text)]" aria-hidden="true" />
@@ -285,53 +310,57 @@ export function RegisterForm({
           )}
         </fieldset>
 
-        {/* Team Info */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="team-name" className="block text-sm font-medium text-[var(--text-primary)]">
-              Team Name
-            </label>
-            <input
-              id="team-name"
-              type="text"
-              required
-              minLength={3}
-              maxLength={80}
-              value={teamName}
-              onChange={(e) => setTeamName(e.target.value)}
-              className="mt-1.5 block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
-            />
+        {/* Team Info / Account Password */}
+        {(!isSolo || !signedInEmail) && (
+          <div className={`grid gap-4 ${!isSolo ? "sm:grid-cols-2" : ""}`}>
+            {!isSolo && (
+              <div>
+                <label htmlFor="team-name" className="block text-sm font-medium text-[var(--text-primary)]">
+                  Team Name
+                </label>
+                <input
+                  id="team-name"
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={80}
+                  value={teamName}
+                  onChange={(e) => setTeamName(e.target.value)}
+                  className="mt-1.5 block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
+                />
+              </div>
+            )}
+
+            {!signedInEmail && (
+              <div>
+                <label htmlFor="lead-password" className="block text-sm font-medium text-[var(--text-primary)]">
+                  {isSolo ? "Account Password" : "Password for Team-Lead Account"}
+                </label>
+                <input
+                  id="lead-password"
+                  type="password"
+                  required
+                  minLength={10}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  aria-describedby="lead-password-hint"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="mt-1.5 block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
+                />
+                <PasswordRulesChecklist id="lead-password-hint" password={password} />
+              </div>
+            )}
           </div>
+        )}
 
-          {!signedInEmail && (
-            <div>
-              <label htmlFor="lead-password" className="block text-sm font-medium text-[var(--text-primary)]">
-                Password for Team-Lead Account
-              </label>
-              <input
-                id="lead-password"
-                type="password"
-                required
-                minLength={10}
-                maxLength={128}
-                autoComplete="new-password"
-                aria-describedby="lead-password-hint"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1.5 block w-full rounded-sm border border-[var(--border-default)] bg-black px-3.5 py-2.5 text-sm text-[var(--text-primary)]"
-              />
-              <PasswordRulesChecklist id="lead-password-hint" password={password} />
-            </div>
-          )}
-        </div>
-
-        {/* Team Members */}
+        {/* Team Members / Solo Participant */}
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-brand text-xl font-semibold text-[var(--gold)]">
-              Team Members ({members.length})
+              {isSolo ? "Participant Details" : `Team Members (${members.length})`}
             </h2>
-            {members.length < 4 && (
+            {!isSolo && members.length < 4 && (
               <button
                 type="button"
                 onClick={addMember}
@@ -343,16 +372,20 @@ export function RegisterForm({
             )}
           </div>
 
-          {members.map((member, idx) => (
+          {(isSolo ? members.slice(0, 1) : members).map((member, idx) => (
             <fieldset
               key={idx}
               className="rounded-sm border border-[var(--border-subtle)] bg-black p-4 sm:p-5"
             >
               <div className="mb-4 flex items-center justify-between gap-2">
                 <legend className="text-sm font-semibold text-[var(--text-primary)]">
-                  {idx === 0 ? "Member 1 — Team Lead (OTP Verified)" : `Member ${idx + 1}`}
+                  {isSolo
+                    ? "Student Details (OTP Verified)"
+                    : idx === 0
+                      ? "Member 1 — Team Lead (OTP Verified)"
+                      : `Member ${idx + 1}`}
                 </legend>
-                {idx > 0 && members.length > 2 && (
+                {!isSolo && idx > 0 && members.length > 2 && (
                   <button
                     type="button"
                     onClick={() => removeMember(idx)}
@@ -586,7 +619,13 @@ export function RegisterForm({
             disabled={saving || !verificationToken}
             className="inline-flex min-h-[44px] items-center rounded-sm border border-[var(--gold)] bg-[var(--gold)] px-6 text-sm font-semibold text-black hover:bg-[var(--gold-bright)] disabled:opacity-50"
           >
-            {saving ? "Saving Team..." : "Save Team"}
+            {saving
+              ? isSolo
+                ? "Saving Registration..."
+                : "Saving Team..."
+              : isSolo
+                ? "Save Registration"
+                : "Save Team"}
           </button>
           <button
             type="button"

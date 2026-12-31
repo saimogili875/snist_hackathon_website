@@ -14,7 +14,12 @@ export default async function RegisterPage({
 }) {
   const params = await searchParams;
   const session = await getServerSession().catch(() => null);
-  const defaultEvent = params.event === "ideathon" ? "ideathon" : "hackathon";
+  const defaultEvent =
+    params.event === "podcast"
+      ? "podcast"
+      : params.event === "ideathon"
+        ? "ideathon"
+        : "hackathon";
 
   return (
     <div className="flex min-h-dvh flex-col bg-black text-[var(--text-primary)]">
