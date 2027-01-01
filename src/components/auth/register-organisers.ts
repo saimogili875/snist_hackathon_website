@@ -8,73 +8,76 @@ export interface OrganiserPerson {
 }
 
 /**
- * Individual department heads in left-to-right book-stack order:
- * Finance, Technical, Documentation, Designing, Marketing,
- * Volunteering, Sponsorship, Task Force, Publicity.
+ * Individual department heads in left-to-right book-stack order (01–09).
  */
 export const DEPARTMENT_HEADS: readonly OrganiserPerson[] = [
   {
     id: "finance",
-    name: "Name TBA",
-    title: "Finance Head",
-    initials: "FH",
-    photoSrc: "/images/heads/finance.jpg",
+    name: "Satish Reddy",
+    title: "Finance & Treasury",
+    initials: "SR",
+    photoSrc: "/images/heads/finance.jpg?v=2",
+    hasPhoto: true,
   },
   {
     id: "technical",
     name: "Name TBA",
-    title: "Technical Head",
-    initials: "TH",
+    title: "Tech & Infrastructure",
+    initials: "TI",
     photoSrc: "/images/heads/technical.jpg",
   },
   {
     id: "documentation",
-    name: "Name TBA",
-    title: "Documentation Head",
-    initials: "DO",
+    name: "Varshith",
+    title: "Media & Documentation",
+    initials: "VA",
     photoSrc: "/images/heads/documentation.jpg",
-  },
-  {
-    id: "designing",
-    name: "Name TBA",
-    title: "Designing Head",
-    initials: "DH",
-    photoSrc: "/images/heads/designing.jpg",
-  },
-  {
-    id: "marketing",
-    name: "Name TBA",
-    title: "Marketing Head",
-    initials: "MH",
-    photoSrc: "/images/heads/marketing.jpg",
-  },
-  {
-    id: "volunteering",
-    name: "Name TBA",
-    title: "Volunteering Head",
-    initials: "VH",
-    photoSrc: "/images/heads/volunteering.jpg",
+    hasPhoto: true,
   },
   {
     id: "sponsorship",
-    name: "Name TBA",
-    title: "Sponsorship Head",
-    initials: "SH",
+    name: "Sudhir",
+    title: "Partnerships & Sponsors",
+    initials: "SU",
     photoSrc: "/images/heads/sponsorship.jpg",
-  },
-  {
-    id: "task-force",
-    name: "Name TBA",
-    title: "Task Force Head",
-    initials: "TF",
-    photoSrc: "/images/heads/task-force.jpg",
+    hasPhoto: true,
   },
   {
     id: "publicity",
     name: "Name TBA",
-    title: "Publicity Head",
-    initials: "PH",
+    title: "Digital & PR",
+    initials: "DP",
     photoSrc: "/images/heads/publicity.jpg",
+  },
+  {
+    id: "marketing",
+    name: "Name TBA",
+    title: "Outreach & Growth",
+    initials: "OG",
+    photoSrc: "/images/heads/marketing.jpg",
+  },
+  {
+    id: "volunteering",
+    name: "Tarun",
+    title: "Hospitality & Crew",
+    initials: "TR",
+    photoSrc: "/images/heads/volunteering.jpg",
+    hasPhoto: true,
+  },
+  {
+    id: "task-force",
+    name: "Prathik",
+    title: "Event Ops & Execution",
+    initials: "PR",
+    photoSrc: "/images/heads/task-force.jpg",
+    hasPhoto: true,
+  },
+  {
+    id: "designing",
+    name: "Name TBA",
+    title: "Creative & Design",
+    initials: "CD",
+    photoSrc: "/images/heads/designing.jpg",
   },
 ] as const;
 
@@ -85,6 +88,15 @@ export const HOD_GUIDES: readonly OrganiserPerson[] = [
     title: "CSE",
     initials: "KS",
     photoSrc: "/images/hods/cse.jpg",
+    hasPhoto: true,
+  },
+  {
+    id: "hod-it",
+    name: "Dr. Sunil Bhutada",
+    title: "IT",
+    initials: "SB",
+    photoSrc: "/images/hods/it.jpg?v=2",
+    hasPhoto: true,
   },
   {
     id: "hod-cs",
@@ -92,12 +104,6 @@ export const HOD_GUIDES: readonly OrganiserPerson[] = [
     title: "Cyber Security",
     initials: "SD",
     photoSrc: "/images/hods/cyber-security.jpg",
-  },
-  {
-    id: "hod-it",
-    name: "Dr. Sunil Bhutada",
-    title: "IT",
-    initials: "SB",
-    photoSrc: "/images/hods/it.jpg",
+    hasPhoto: true,
   },
 ] as const;

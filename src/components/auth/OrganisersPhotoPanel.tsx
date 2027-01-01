@@ -11,9 +11,13 @@ import {
 function PortraitMedia({
   person,
   iconSizeClass = "h-12 w-12",
+  isActive = true,
+  isStacked = false,
 }: {
   person: OrganiserPerson;
   iconSizeClass?: string;
+  isActive?: boolean;
+  isStacked?: boolean;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
   const showImage = Boolean(person.hasPhoto) && !imgFailed;
@@ -25,7 +29,13 @@ function PortraitMedia({
         src={person.photoSrc}
         alt={`${person.name} — ${person.title}`}
         onError={() => setImgFailed(true)}
-        className="h-full w-full object-cover object-top brightness-100"
+        className={`h-full w-full object-cover object-[50%_15%] brightness-100 transition-transform duration-300 ${
+          isStacked && !isActive
+            ? person.id === "task-force"
+              ? "scale-[1.22] -translate-x-[20%]"
+              : "scale-[1.18] -translate-x-[14%]"
+            : "scale-100 translate-x-0"
+        }`}
       />
     );
   }
@@ -33,9 +43,11 @@ function PortraitMedia({
   return (
     <div
       aria-label={`${person.title} photo frame`}
-      className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#15130E] via-[#0B0B0A] to-black px-2 pb-12"
+      className={`flex h-full w-full flex-col items-center justify-center bg-[radial-gradient(circle_at_50%_38%,rgba(212,175,90,0.08),#0B0B0A_65%,#000000_100%)] px-2 pb-12 transition-all duration-300 ${
+        isStacked && !isActive ? "lg:pr-28" : ""
+      }`}
     >
-      <div className="flex aspect-square w-16 items-center justify-center rounded-full border border-dashed border-[var(--border-gold)] bg-black/70 text-[var(--gold)]/70 sm:w-20">
+      <div className="flex aspect-square w-14 items-center justify-center rounded-full border border-dashed border-[var(--border-gold)] bg-black/80 text-[var(--gold)]/75 sm:w-16">
         <User className={iconSizeClass} strokeWidth={1.3} aria-hidden="true" />
       </div>
     </div>
@@ -88,7 +100,7 @@ export function HodsSection() {
  * 2. Organising Team — 9:16 Book Pages overlapping stack with click/tap to expand.
  */
 export function OrganisersBookStack() {
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>("finance");
   const stackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -123,7 +135,7 @@ export function OrganisersBookStack() {
 
         <div
           ref={stackRef}
-          className="mt-10 flex snap-x snap-mandatory items-center overflow-x-auto px-2 py-6 lg:justify-center lg:overflow-visible lg:px-0"
+          className="mt-10 flex w-full snap-x snap-mandatory items-center overflow-x-auto px-2 py-6 lg:justify-center lg:overflow-visible lg:px-0"
         >
           {DEPARTMENT_HEADS.map((head, idx) => {
             const isActive = activeId === head.id;
@@ -131,6 +143,7 @@ export function OrganisersBookStack() {
               ? DEPARTMENT_HEADS.findIndex((h) => h.id === activeId)
               : -1;
             const isRightNeighborOfActive = activeIndex !== -1 && idx === activeIndex + 1;
+            const isLast = idx === DEPARTMENT_HEADS.length - 1;
 
             return (
               <button
@@ -140,26 +153,35 @@ export function OrganisersBookStack() {
                 onClick={() => setActiveId((prev) => (prev === head.id ? null : head.id))}
                 style={{ zIndex: isActive ? 40 : idx + 1 }}
                 className={[
-                  "group relative aspect-[9/16] h-[360px] shrink-0 snap-center overflow-hidden rounded-sm bg-[var(--bg-surface)] text-left transition-all duration-300 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold)] lg:h-[440px]",
+                  "group relative h-[350px] w-[197px] shrink-0 snap-center overflow-hidden rounded-sm bg-[var(--bg-surface)] text-left transition-all duration-300 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold)] lg:h-[390px] lg:w-[219px]",
                   idx > 0
                     ? isActive
-                      ? "-ml-12 sm:-ml-16 lg:-ml-20"
+                      ? "-ml-10 sm:-ml-14 lg:-ml-14"
                       : isRightNeighborOfActive
-                        ? "ml-3 lg:ml-4"
-                        : "-ml-28 sm:-ml-32 lg:-ml-36 xl:-ml-[136px]"
+                        ? "ml-2 lg:ml-3"
+                        : "-ml-24 sm:-ml-28 lg:-ml-[109px]"
                     : "ml-0",
                   isActive
-                    ? "-translate-y-3 scale-[1.04] border-2 border-[var(--gold)] shadow-[0_0_32px_rgba(212,175,90,0.35)]"
-                    : "border border-[var(--border-gold)] shadow-[-8px_0_20px_rgba(0,0,0,0.8)] hover:-translate-y-2 hover:border-[var(--gold)] hover:shadow-[0_0_22px_rgba(212,175,90,0.22)]",
+                    ? "-translate-y-2 scale-[1.03] border-2 border-[var(--gold)] shadow-[0_0_28px_rgba(212,175,90,0.35)]"
+                    : "border border-[var(--border-gold)] shadow-[-8px_0_20px_rgba(0,0,0,0.85)] hover:-translate-y-1.5 hover:border-[var(--gold)] hover:shadow-[0_0_20px_rgba(212,175,90,0.22)]",
                 ].join(" ")}
               >
-                <PortraitMedia person={head} iconSizeClass="h-10 w-10" />
+                <PortraitMedia
+                  person={head}
+                  iconSizeClass="h-8 w-8"
+                  isActive={isActive}
+                  isStacked={!isLast}
+                />
 
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/80 to-transparent px-3.5 pb-4 pt-20">
-                  <p className="text-sm font-bold leading-snug text-white sm:text-base">
+                <div
+                  className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/90 to-transparent px-3 pb-3.5 pt-20 ${
+                    !isActive && !isLast ? "lg:pr-28" : ""
+                  }`}
+                >
+                  <p className="truncate text-sm font-bold leading-snug text-white">
                     {head.name}
                   </p>
-                  <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--gold)] sm:text-[11px]">
+                  <p className="mt-0.5 line-clamp-2 text-[9px] font-semibold uppercase tracking-[0.1em] text-[var(--gold)]">
                     {head.title}
                   </p>
                 </div>
