@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { User } from "lucide-react";
 import {
   DEPARTMENT_HEADS,
@@ -8,46 +8,50 @@ import {
   type OrganiserPerson,
 } from "@/components/auth/register-organisers";
 
+const PORTRAIT_POSITION_BY_ID: Record<string, string> = {
+  finance: "object-[52%_14%]",
+  documentation: "object-[52%_14%]",
+  sponsorship: "object-[46%_16%]",
+  volunteering: "object-[50%_14%]",
+  "task-force": "object-[58%_18%]",
+};
+
 function PortraitMedia({
   person,
   iconSizeClass = "h-12 w-12",
-  isActive = true,
-  isStacked = false,
+  stripOnlyDesktop = false,
 }: {
   person: OrganiserPerson;
   iconSizeClass?: string;
-  isActive?: boolean;
-  isStacked?: boolean;
+  stripOnlyDesktop?: boolean;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
   const showImage = Boolean(person.hasPhoto) && !imgFailed;
+  const containerClass = stripOnlyDesktop
+    ? "h-full w-1/2"
+    : "h-full w-full";
 
   if (showImage) {
+    const objectPos = PORTRAIT_POSITION_BY_ID[person.id] ?? "object-top";
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={person.photoSrc}
-        alt={`${person.name} — ${person.title}`}
-        onError={() => setImgFailed(true)}
-        className={`h-full w-full object-cover object-[50%_15%] brightness-100 transition-transform duration-300 ${
-          isStacked && !isActive
-            ? person.id === "task-force"
-              ? "scale-[1.22] -translate-x-[20%]"
-              : "scale-[1.18] -translate-x-[14%]"
-            : "scale-100 translate-x-0"
-        }`}
-      />
+      <div className={containerClass}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={person.photoSrc}
+          alt={`${person.name} — ${person.title}`}
+          onError={() => setImgFailed(true)}
+          className={`h-full w-full object-cover ${objectPos} brightness-100`}
+        />
+      </div>
     );
   }
 
   return (
     <div
       aria-label={`${person.title} photo frame`}
-      className={`flex h-full w-full flex-col items-center justify-center bg-[radial-gradient(circle_at_50%_38%,rgba(212,175,90,0.08),#0B0B0A_65%,#000000_100%)] px-2 pb-12 transition-all duration-300 ${
-        isStacked && !isActive ? "lg:pr-28" : ""
-      }`}
+      className={`${containerClass} flex flex-col items-center justify-center bg-[radial-gradient(circle_at_50%_38%,rgba(212,175,90,0.08),#0B0B0A_65%,#000000_100%)] px-2 pb-12`}
     >
-      <div className="flex aspect-square w-14 items-center justify-center rounded-full border border-dashed border-[var(--border-gold)] bg-black/80 text-[var(--gold)]/75 sm:w-16">
+      <div className="flex aspect-square w-7 items-center justify-center rounded-full border border-dashed border-[var(--border-gold)] bg-black/80 text-[var(--gold)]/75 sm:w-12 lg:w-14">
         <User className={iconSizeClass} strokeWidth={1.3} aria-hidden="true" />
       </div>
     </div>
@@ -97,95 +101,56 @@ export function HodsSection() {
 }
 
 /**
- * 2. Organising Team — 9:16 Book Pages overlapping stack with click/tap to expand.
+ * 2. Organising Team — Book-stack row on desktop (>=1200px: 9 cards 219x390px,
+ * 110px visible per overlapped card, last card full 219px), no-overlap grid below 1200px.
  */
 export function OrganisersBookStack() {
-  const [activeId, setActiveId] = useState<string | null>("finance");
-  const stackRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleOutsidePointerDown(event: PointerEvent) {
-      if (stackRef.current && !stackRef.current.contains(event.target as Node)) {
-        setActiveId(null);
-      }
-    }
-    document.addEventListener("pointerdown", handleOutsidePointerDown);
-    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown);
-  }, []);
-
   return (
-    <section id="organisers" className="scroll-mt-20 px-5 py-20 sm:px-8">
+    <section id="organisers" className="scroll-mt-20 px-4 py-16 sm:px-8 sm:py-20">
       <div className="mx-auto max-w-6xl">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--teal-text)]">
-              Organising Team
-            </p>
-            <h2 className="font-brand mt-2 text-3xl font-semibold text-[var(--gold)] sm:text-4xl">
-              Meet the Heads Behind NavaSrushti&apos;27
-            </h2>
-            <p className="mt-2 text-sm text-[var(--text-secondary)]">
-              Organised by CSE, Cyber Security &amp; IT, SNIST Hyderabad
-            </p>
-          </div>
-          <p className="text-xs text-[var(--text-muted)]">
-            {activeId ? "Tap card again or outside to close" : "Click or tap any card to open"}
+        <div className="max-w-2xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--teal-text)]">
+            Organising Team
+          </p>
+          <h2 className="font-brand mt-2 text-3xl font-semibold text-[var(--gold)] sm:text-4xl">
+            Meet the Heads Behind NavaSrushti&apos;27
+          </h2>
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">
+            Organised by CSE, Cyber Security &amp; IT, SNIST Hyderabad
           </p>
         </div>
 
-        <div
-          ref={stackRef}
-          className="mt-10 flex w-full snap-x snap-mandatory items-center overflow-x-auto px-2 py-6 lg:justify-center lg:overflow-visible lg:px-0"
-        >
+        <div className="mt-10 flex w-full flex-nowrap items-stretch">
           {DEPARTMENT_HEADS.map((head, idx) => {
-            const isActive = activeId === head.id;
-            const activeIndex = activeId
-              ? DEPARTMENT_HEADS.findIndex((h) => h.id === activeId)
-              : -1;
-            const isRightNeighborOfActive = activeIndex !== -1 && idx === activeIndex + 1;
             const isLast = idx === DEPARTMENT_HEADS.length - 1;
-
             return (
-              <button
+              <article
                 key={head.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => setActiveId((prev) => (prev === head.id ? null : head.id))}
-                style={{ zIndex: isActive ? 40 : idx + 1 }}
+                style={{ zIndex: idx + 1 }}
                 className={[
-                  "group relative h-[350px] w-[197px] shrink-0 snap-center overflow-hidden rounded-sm bg-[var(--bg-surface)] text-left transition-all duration-300 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold)] lg:h-[390px] lg:w-[219px]",
-                  idx > 0
-                    ? isActive
-                      ? "-ml-10 sm:-ml-14 lg:-ml-14"
-                      : isRightNeighborOfActive
-                        ? "ml-2 lg:ml-3"
-                        : "-ml-24 sm:-ml-28 lg:-ml-[109px]"
-                    : "ml-0",
-                  isActive
-                    ? "-translate-y-2 scale-[1.03] border-2 border-[var(--gold)] shadow-[0_0_28px_rgba(212,175,90,0.35)]"
-                    : "border border-[var(--border-gold)] shadow-[-8px_0_20px_rgba(0,0,0,0.85)] hover:-translate-y-1.5 hover:border-[var(--gold)] hover:shadow-[0_0_20px_rgba(212,175,90,0.22)]",
+                  "group relative h-[180px] w-[20%] shrink-0 overflow-hidden rounded-sm border border-[var(--border-gold)] bg-[var(--bg-surface)] shadow-[-6px_0_16px_rgba(0,0,0,0.85)] transition-all duration-300 hover:-translate-y-2 hover:border-[var(--gold)] hover:shadow-[0_0_24px_rgba(212,175,90,0.28)] sm:h-auto sm:aspect-[9/16]",
+                  idx > 0 ? "-ml-[10%]" : "",
                 ].join(" ")}
               >
                 <PortraitMedia
                   person={head}
-                  iconSizeClass="h-8 w-8"
-                  isActive={isActive}
-                  isStacked={!isLast}
+                  iconSizeClass="h-4 w-4 sm:h-8 sm:w-8"
+                  stripOnlyDesktop={!isLast}
                 />
 
                 <div
-                  className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/90 to-transparent px-3 pb-3.5 pt-20 ${
-                    !isActive && !isLast ? "lg:pr-28" : ""
+                  className={`pointer-events-none absolute bottom-0 left-0 bg-gradient-to-t from-black via-black/90 to-transparent px-1 pb-1.5 pt-10 sm:px-2 sm:pb-3 sm:pt-16 ${
+                    isLast ? "w-full" : "w-1/2"
                   }`}
                 >
-                  <p className="truncate text-sm font-bold leading-snug text-white">
+                  <h3 className="break-words text-[7.5px] font-bold leading-tight text-white sm:text-[10px] lg:text-sm">
                     {head.name}
-                  </p>
-                  <p className="mt-0.5 line-clamp-2 text-[9px] font-semibold uppercase tracking-[0.1em] text-[var(--gold)]">
+                  </h3>
+                  <p className="mt-0.5 break-words text-[5px] font-semibold uppercase leading-tight tracking-tight text-[var(--gold)] sm:mt-1 sm:text-[6.5px] sm:tracking-[0.02em] lg:text-[8.5px]">
                     {head.title}
                   </p>
                 </div>
-              </button>
+              </article>
             );
           })}
         </div>
