@@ -63,7 +63,11 @@ describe.skipIf(!hasDb)("Auth & Team Registration integration (PostgreSQL)", () 
     setGoogleOAuthProviderForTest(null);
     await prisma.team.deleteMany({ where: { name: { contains: suffix } } });
     await prisma.otp.deleteMany({ where: { email: leadEmail } });
-    await prisma.user.deleteMany({ where: { email: leadEmail } });
+    try {
+      await prisma.user.deleteMany({ where: { email: leadEmail } });
+    } catch {
+      // Users referenced by append-only audit_logs cannot be deleted (ON DELETE SET NULL trigger).
+    }
     await prisma.$disconnect();
   });
 

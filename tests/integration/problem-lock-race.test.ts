@@ -64,7 +64,11 @@ describe.skipIf(!hasDb)("Problem statement row-lock concurrency (PostgreSQL)", (
   afterAll(async () => {
     await prisma.team.deleteMany({ where: { id: { in: teamIds } } });
     await prisma.problemStatement.deleteMany({ where: { id: problemId } });
-    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    try {
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    } catch {
+      // Users referenced by append-only audit_logs cannot be deleted (ON DELETE SET NULL trigger).
+    }
     await prisma.$disconnect();
   });
 

@@ -56,7 +56,7 @@ async function seedEvents() {
       feePaise: intFromEnv("SEED_IDEATHON_FEE_PAISE", 19900), // Rs 199
       currency: "INR",
       minTeamSize: 2,
-      maxTeamSize: 4,
+      maxTeamSize: 3,
       registrationOpen: true,
       registrationDeadline: new Date("2027-02-15T18:29:59.000Z"), // 15 Feb 2027 23:59:59 IST
       startsAt: new Date("2027-02-19T03:30:00.000Z"), // 19 Feb 2027 09:00 IST

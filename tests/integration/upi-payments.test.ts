@@ -54,7 +54,7 @@ describe.skipIf(!hasDb)("UPI QR manual payment verification & concurrency (Postg
 
   async function createPaidEventTeam(tag: string) {
     const user = await prisma.user.create({
-      data: { email: `upi-${tag}-${suffix}@test.local`, role: UserRole.STUDENT },
+      data: { email: `upi-${tag.toLowerCase()}-${suffix}@test.local`, role: UserRole.STUDENT },
     });
     createdUserIds.push(user.id);
     const team = await prisma.team.create({

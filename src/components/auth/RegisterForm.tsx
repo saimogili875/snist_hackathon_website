@@ -51,6 +51,7 @@ export function RegisterForm({
 }) {
   const [eventSlug, setEventSlug] = useState<"podcast" | "hackathon" | "ideathon">(defaultEvent);
   const isSolo = eventSlug === "podcast";
+  const maxMembers = isSolo ? 1 : eventSlug === "ideathon" ? 3 : 4;
   const [teamName, setTeamName] = useState("");
   const isSnistOnly = eventSlug === "podcast" || eventSlug === "ideathon";
   const [password, setPassword] = useState("");
@@ -102,7 +103,7 @@ export function RegisterForm({
 
   function addMember() {
     setMembers((prev) =>
-      prev.length >= 4
+      prev.length >= maxMembers
         ? prev
         : [...prev, { ...emptyMember(), college: isSnistOnly ? "SNIST" : "" }],
     );
@@ -288,9 +289,11 @@ export function RegisterForm({
                       if (slug === "podcast" || slug === "ideathon") {
                         setMembers((prev) => {
                           const updated = prev.map((m) => ({ ...m, college: "SNIST" }));
-                          return slug === "ideathon" && updated.length < 2
-                            ? [...updated, { ...emptyMember(), college: "SNIST" }]
-                            : updated;
+                          if (slug === "ideathon") {
+                            if (updated.length < 2) return [...updated, { ...emptyMember(), college: "SNIST" }];
+                            return updated.slice(0, 3);
+                          }
+                          return updated;
                         });
                       } else {
                         setMembers((prev) => (prev.length < 2 ? [...prev, emptyMember()] : prev));
@@ -337,7 +340,7 @@ export function RegisterForm({
           )}
           {eventSlug === "ideathon" && (
             <p className="mt-3 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/10 px-3.5 py-2 text-xs font-medium text-[var(--teal-text)]">
-              Ideathon: Exclusively for SNIST students &middot; Team Size: 2–4 Members &middot; Registration Fee: ₹199 Per Team &middot; SNIST Hyderabad.
+              Ideathon: Exclusively for SNIST students &middot; Team Size: 2–3 Members &middot; Registration Fee: ₹199 Per Team &middot; SNIST Hyderabad.
             </p>
           )}
           {eventSlug === "podcast" && (
@@ -395,9 +398,9 @@ export function RegisterForm({
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-brand text-xl font-semibold text-[var(--gold)]">
-              {isSolo ? "Participant Details" : `Team Members (${members.length} of 2–4)`}
+              {isSolo ? "Participant Details" : `Team Members (${members.length} of 2–${maxMembers})`}
             </h2>
-            {!isSolo && members.length < 4 && (
+            {!isSolo && members.length < maxMembers && (
               <button
                 type="button"
                 onClick={addMember}

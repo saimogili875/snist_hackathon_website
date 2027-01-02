@@ -99,6 +99,7 @@ describe.skipIf(!hasDb)("Payment confirmation email queuing & worker dispatch (P
     if (createdOrderIds.length > 0) {
       await prisma.order.deleteMany({ where: { id: { in: createdOrderIds } } });
     }
+    await prisma.paymentSubmission.deleteMany({ where: { teamId } });
     await prisma.qrToken.deleteMany({ where: { teamId } });
     await prisma.teamMember.deleteMany({ where: { teamId } });
     await prisma.team.deleteMany({ where: { id: teamId } });

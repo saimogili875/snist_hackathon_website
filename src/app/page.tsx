@@ -31,7 +31,7 @@ const EVENTS = [
     eligibilityBadge: "Only for SNIST Students",
     format: "Pitch, Deck & Prototype",
     facts: [
-      "Team Size: 2–4 Members",
+      "Team Size: 2–3 Members",
       "Registration Fee: ₹199 Per Team",
       "Venue: SNIST Hyderabad",
     ],

@@ -37,7 +37,7 @@ describe.skipIf(!hasDb)("Hardening regressions: submissions status, deadline, co
     originalEndsAt = ev.endsAt;
     await prisma.event.update({
       where: { id: eventId },
-      data: { endsAt: new Date(Date.now() + 7 * 86_400_000) },
+      data: { endsAt: new Date(Math.max(Date.now(), ev.startsAt.getTime()) + 7 * 86_400_000) },
     });
   });
 

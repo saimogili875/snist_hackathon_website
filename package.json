@@ -17,7 +17,7 @@
     "worker:start": "tsx src/worker/index.ts",
     "test": "vitest run tests/unit",
     "test:unit": "vitest run tests/unit",
-    "test:integration": "vitest run tests/integration",
+    "test:integration": "vitest run --no-file-parallelism tests/integration",
     "test:all": "vitest run",
     "test:e2e": "playwright test",
     "postinstall": "prisma generate || true"

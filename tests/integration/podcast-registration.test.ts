@@ -95,7 +95,7 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
         members: [
           {
             name: "Solo Student One",
-            phone: "9876543210",
+            phone: "+919876543210",
             college: "SNIST",
             academicYear: "3rd Year",
             rollNumber: `23311A05${suffix.slice(0, 2)}`,
@@ -138,7 +138,7 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
           members: [
             {
               name: "Solo Student One",
-              phone: "9876543210",
+              phone: "+919876543210",
               college: "SNIST",
               academicYear: "3rd Year",
               rollNumber: `23311A05${suffix.slice(0, 2)}`,
@@ -206,7 +206,7 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
         members: [
           {
             name: "Solo Student Two",
-            phone: "9876543211",
+            phone: "+919876543211",
             college: "SNIST",
             academicYear: "2nd Year",
             rollNumber: `24311A05${suffix.slice(0, 2)}`,

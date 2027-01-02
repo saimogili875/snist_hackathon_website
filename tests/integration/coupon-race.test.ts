@@ -77,7 +77,11 @@ describe.skipIf(!hasDb)("Two scanners redeeming the same food coupon concurrentl
     await prisma.couponRedemption.deleteMany({ where: { teamId } });
     await prisma.qrToken.deleteMany({ where: { teamId } });
     await prisma.team.deleteMany({ where: { id: teamId } });
-    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    try {
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    } catch {
+      // Users referenced by append-only audit_logs cannot be deleted (ON DELETE SET NULL trigger).
+    }
     await prisma.$disconnect();
   });
 
