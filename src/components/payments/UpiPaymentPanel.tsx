@@ -286,6 +286,17 @@ export function UpiPaymentPanel({
             Your registration is confirmed only after a Super Admin verifies the transfer in the bank statement.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
+            {info.eventSlug === "hackathon" && (
+              <a
+                href={hackathonWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm bg-[var(--emerald)] px-3.5 text-xs font-semibold text-white hover:opacity-90"
+              >
+                Submit payment proof
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            )}
             <a
               href={info.latestSubmission.screenshotUrl}
               target="_blank"
