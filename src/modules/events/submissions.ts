@@ -1,4 +1,4 @@
-import { EventType, SubmissionType, UserRole } from "@prisma/client";
+import { EventType, SubmissionType, TeamStatus, UserRole } from "@prisma/client";
 import { normalizeEmail } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
@@ -39,11 +39,26 @@ export async function createSubmission(params: {
 
   const team = await db.team.findUnique({
     where: { id: params.teamId },
-    include: { event: { select: { id: true, type: true } } },
+    include: { event: { select: { id: true, type: true, endsAt: true } } },
   });
 
   if (!team || team.leaderUserId !== params.session.userId) {
     throw new AppError(404, "TEAM_NOT_FOUND", "Team not found.");
+  }
+
+  if (team.status !== TeamStatus.PAID) {
+    throw new AppError(
+      403,
+      "PAYMENT_REQUIRED",
+      "Complete payment verification before submitting.",
+    );
+  }
+  if (new Date() > team.event.endsAt) {
+    throw new AppError(
+      409,
+      "SUBMISSION_DEADLINE_PASSED",
+      "Submissions are closed for this event.",
+    );
   }
 
   const allowedTypes = allowedTypesForEvent(team.event.type);
@@ -78,6 +93,17 @@ export async function createSubmission(params: {
   }
 
   const created = await db.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<Array<{ status: TeamStatus }>>`
+      SELECT "status" FROM "teams" WHERE "id" = ${team.id}::uuid FOR UPDATE
+    `;
+    if (locked[0]?.status !== TeamStatus.PAID) {
+      throw new AppError(
+        403,
+        "PAYMENT_REQUIRED",
+        "Complete payment verification before submitting.",
+      );
+    }
+
     const latest = await tx.submission.findFirst({
       where: { teamId: team.id, type: params.type },
       orderBy: { version: "desc" },

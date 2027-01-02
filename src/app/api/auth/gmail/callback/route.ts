@@ -6,7 +6,7 @@ import { AppError } from "@/lib/errors";
 import { handleApiError } from "@/lib/http";
 import { requireRole } from "@/modules/auth/guards";
 import { extractCookieValue } from "@/modules/auth/session";
-import { GMAIL_OAUTH_COOKIE_NAME } from "@/app/api/auth/gmail/start/route";
+const GMAIL_OAUTH_COOKIE_NAME = "ns27_gmail_oauth";
 
 function escapeHtml(value: string): string {
   return value

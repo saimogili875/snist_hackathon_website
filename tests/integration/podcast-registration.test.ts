@@ -2,18 +2,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import crypto from "node:crypto";
 import {
   EventType,
-  OrderStatus,
   OtpPurpose,
+  PaymentSubmissionStatus,
   PrismaClient,
   QrPurpose,
   TeamStatus,
   UserRole,
 } from "@prisma/client";
 import { createOtpChallenge, verifyOtpChallenge } from "@/modules/auth/otp";
-import { MockRazorpayProvider } from "@/providers/razorpay/mock.provider";
-import { setRazorpayProviderForTest } from "@/providers/razorpay";
-import { createOrReuseOrder } from "@/modules/payments/service";
-import { processRazorpayWebhook } from "@/modules/payments/webhook";
+import { reviewUpiPayment, submitUpiPayment } from "@/modules/payments/service";
 import { registerTeam } from "@/modules/teams/service";
 import type { AuthSession } from "@/modules/auth/session";
 
@@ -24,9 +21,9 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
   const prisma = new PrismaClient({
     datasources: dbUrl ? { db: { url: dbUrl } } : undefined,
   });
-  const mockRzp = new MockRazorpayProvider("test_podcast_wh_2027");
   const suffix = crypto.randomBytes(4).toString("hex");
   const ctx = { ip: "127.0.0.1", ipHash: `pod-ip-${suffix}` };
+  const pngStub = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
 
   let podcastEventId = "";
   let originalOpen = false;
@@ -51,7 +48,6 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
   }
 
   beforeAll(async () => {
-    setRazorpayProviderForTest(mockRzp);
     const ev = await prisma.event.findUniqueOrThrow({ where: { type: EventType.PODCAST } });
     podcastEventId = ev.id;
     originalOpen = ev.registrationOpen;
@@ -65,7 +61,6 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
   });
 
   afterAll(async () => {
-    setRazorpayProviderForTest(null);
     await prisma.event.update({
       where: { id: podcastEventId },
       data: { registrationOpen: originalOpen, feePaise: originalFee },
@@ -160,28 +155,36 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
       ),
     ).rejects.toMatchObject({ statusCode: 409 });
 
-    // 3. Pay Rs 1 (100 paise) via order + verified webhook
-    const order1 = await createOrReuseOrder(reg1.team.id, session1, ctx);
-    expect(order1.amountPaise).toBe(100);
-    const captureBody = JSON.stringify({
-      event: "payment.captured",
-      payload: {
-        payment: {
-          entity: {
-            id: `pay_pod1_${suffix}`,
-            order_id: order1.razorpayOrderId,
-            amount: 100,
-            currency: "INR",
-            status: "captured",
-            method: "upi",
-          },
-        },
-      },
+    // 3. Pay Rs 1 (100 paise) via UPI submission + Super Admin approval
+    const adminUser = await prisma.user.create({
+      data: { email: `pod-admin-${suffix}@test.local`, role: UserRole.SUPER_ADMIN },
     });
-    await processRazorpayWebhook({
-      rawBody: captureBody,
-      signature: mockRzp.signWebhookBody(captureBody),
-      eventIdHeader: `evt_pod1_${suffix}`,
+    createdUserIds.push(adminUser.id);
+    const adminSession: AuthSession = {
+      sessionId: crypto.randomUUID(),
+      userId: adminUser.id,
+      email: adminUser.email,
+      role: UserRole.SUPER_ADMIN,
+      csrfSecret: "csrf",
+      expiresAt: new Date(Date.now() + 3600_000),
+    };
+
+    const utr1 = `71${String(Date.now()).slice(-10)}`;
+    const sub1 = await submitUpiPayment({
+      teamId: reg1.team.id,
+      utr: utr1,
+      screenshotBuffer: pngStub,
+      session: session1,
+      ctx,
+    });
+    expect(sub1.amountPaise).toBe(100);
+    expect(sub1.teamStatus).toBe(TeamStatus.PAYMENT_PENDING);
+
+    await reviewUpiPayment({
+      submissionId: sub1.submissionId,
+      action: "APPROVE",
+      session: adminSession,
+      ctx,
     });
 
     const paidTeam = await prisma.team.findUniqueOrThrow({ where: { id: reg1.team.id } });
@@ -191,7 +194,7 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
     });
     expect(foodQr).not.toBeNull();
 
-    // 4. Second student registers & has a failed payment -> status returns to INCOMPLETE for retry
+    // 4. Second student registers & payment is rejected -> status returns to INCOMPLETE for retry
     const email2 = `pod2-${suffix}@snist.edu.in`;
     const grant2 = await issueVerifiedGrant(email2);
     const reg2 = await registerTeam(
@@ -229,30 +232,27 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
       csrfSecret: "csrf",
       expiresAt: new Date(Date.now() + 3600_000),
     };
-    const order2 = await createOrReuseOrder(reg2.team.id, session2, ctx);
-    const failBody = JSON.stringify({
-      event: "payment.failed",
-      payload: {
-        payment: {
-          entity: {
-            id: `pay_pod2_fail_${suffix}`,
-            order_id: order2.razorpayOrderId,
-            amount: 100,
-            currency: "INR",
-            status: "failed",
-          },
-        },
-      },
+    const utr2 = `72${String(Date.now()).slice(-10)}`;
+    const sub2 = await submitUpiPayment({
+      teamId: reg2.team.id,
+      utr: utr2,
+      screenshotBuffer: pngStub,
+      session: session2,
+      ctx,
     });
-    await processRazorpayWebhook({
-      rawBody: failBody,
-      signature: mockRzp.signWebhookBody(failBody),
-      eventIdHeader: `evt_pod2_fail_${suffix}`,
+    await reviewUpiPayment({
+      submissionId: sub2.submissionId,
+      action: "REJECT",
+      reason: "Invalid transfer reference",
+      session: adminSession,
+      ctx,
     });
 
     const failedTeam = await prisma.team.findUniqueOrThrow({ where: { id: reg2.team.id } });
-    const failedOrder = await prisma.order.findUniqueOrThrow({ where: { id: order2.orderId } });
+    const rejectedSub = await prisma.paymentSubmission.findUniqueOrThrow({
+      where: { id: sub2.submissionId },
+    });
     expect(failedTeam.status).toBe(TeamStatus.INCOMPLETE);
-    expect(failedOrder.status).toBe(OrderStatus.FAILED);
+    expect(rejectedSub.status).toBe(PaymentSubmissionStatus.REJECTED);
   });
 });

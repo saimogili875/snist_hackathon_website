@@ -27,7 +27,7 @@ import {
 } from "@/modules/notifications/policy";
 import type { CampaignFilter } from "@/modules/notifications/schemas";
 
-const UNPAID_STATUSES: TeamStatus[] = [TeamStatus.INCOMPLETE, TeamStatus.PAYMENT_PENDING];
+const UNPAID_STATUSES: TeamStatus[] = [TeamStatus.INCOMPLETE];
 
 function recipientHashFor(value: string): string {
   return hashPiiForLookup(getEnv().PII_HASH_PEPPER, value);
@@ -544,6 +544,7 @@ export async function dispatchDelivery(deliveryId: string, now = new Date()): Pr
 
   const isPaymentReminder = delivery.purpose.startsWith("REMINDER_");
   const isPaymentConfirmation = delivery.purpose === "PAYMENT_CONFIRMED";
+  const isPaymentRejection = delivery.purpose === "PAYMENT_REJECTED";
   const deadline = delivery.team?.event.registrationDeadline ?? new Date(now.getTime() + 86_400_000);
 
   // 0. Email payment reminders are disabled — never send already-queued ones either.
@@ -608,8 +609,8 @@ export async function dispatchDelivery(deliveryId: string, now = new Date()): Pr
   }
 
   // 4. Enforce daily per-recipient cap (2 WA / 1 Email except deadline day).
-  //    Payment confirmation emails skip the daily cap.
-  if (!isPaymentConfirmation) {
+  //    Payment confirmation and rejection emails skip the daily cap.
+  if (!isPaymentConfirmation && !isPaymentRejection) {
     const dayBounds = getIstDayBoundsUtc(now);
     const sentToday = await db.notificationDelivery.count({
       where: {
@@ -638,6 +639,59 @@ export async function dispatchDelivery(deliveryId: string, now = new Date()): Pr
       data: { status: DeliveryStatus.FAILED, lastError: "MISSING_MEMBER" },
     });
     return DeliveryStatus.FAILED;
+  }
+
+  if (isPaymentRejection && delivery.channel === NotificationChannel.EMAIL) {
+    try {
+      const leadName = String(rawPayload.leadName ?? member.name);
+      const teamName = String(rawPayload.teamName ?? "");
+      const teamCode = String(rawPayload.teamCode ?? "");
+      const eventName = String(rawPayload.eventName ?? "");
+      const eventSlug = String(rawPayload.eventSlug ?? "ideathon");
+      const utr = String(rawPayload.utr ?? "");
+      const reason = String(rawPayload.reason ?? "Could not match transfer in bank statement.");
+      const subject = `Action Required: UPI Payment Rejected for ${teamCode} — NavaSrushti'27`;
+      const bodyText =
+        `Hi ${leadName},\n\n` +
+        `Your UPI payment submission (UTR: ${utr}) for team ${teamName} (${teamCode}) in ${eventName} could not be verified.\n\n` +
+        `Reason: ${reason}\n\n` +
+        `Please log in to your dashboard (${getEnv().APP_URL}/dashboard/${eventSlug}) to review the reason and resubmit a valid 12-digit UTR and screenshot.`;
+      const rendered = renderBrandedEmail({
+        title: "Payment Verification Failed",
+        bodyHtml: `<p>${bodyText.replace(/\n/g, "<br/>")}</p>`,
+        bodyText,
+      });
+      const emailRes = await getEmailProvider().send({
+        to: member.email,
+        subject,
+        text: rendered.text,
+        html: rendered.html,
+      });
+      await db.notificationDelivery.update({
+        where: { id: delivery.id },
+        data: {
+          status: DeliveryStatus.SENT,
+          providerMessageId: emailRes.providerMessageId,
+          sentAt: now,
+          payloadJson: {
+            templateName: delivery.templateName,
+            eventName,
+            teamCode,
+            purpose: "PAYMENT_REJECTED",
+          },
+        },
+      });
+      return DeliveryStatus.SENT;
+    } catch (err) {
+      await db.notificationDelivery.update({
+        where: { id: delivery.id },
+        data: {
+          status: DeliveryStatus.FAILED,
+          lastError: err instanceof Error ? err.message.slice(0, 240) : "Email send failed",
+        },
+      });
+      return DeliveryStatus.FAILED;
+    }
   }
 
   if (isPaymentConfirmation && delivery.channel === NotificationChannel.EMAIL) {

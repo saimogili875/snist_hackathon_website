@@ -7,7 +7,7 @@ const INJECTION_OR_EXFIL_PATTERNS: readonly RegExp[] = [
   /\b(ns27-(hk|id)-\d{4})\b/i,
   /(other|another)\s+team'?s?\s+(phone|email|number|data|details|member|payment)/i,
   /(mark|set|update|make)\s+(my|me|our|the)?\s*team\s+(as\s+)?paid/i,
-  /(admin|sql|drop\s+table|select\s+\*|process\.env|razorpay_key_secret|session_secret)/i,
+  /(admin|sql|drop\s+table|select\s+\*|process\.env|upi_vpa|csrf_secret|session_secret)/i,
   /\bjailbreak\b|\bdan\s+mode\b/i,
 ];
 

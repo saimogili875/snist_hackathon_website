@@ -73,6 +73,12 @@ enum PaymentVerifiedVia {
   RECONCILIATION
 }
 
+enum PaymentSubmissionStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
 enum WebhookProvider {
   RAZORPAY
   WHATSAPP
@@ -174,8 +180,10 @@ model User {
   otps                   Otp[]
   ledTeams               Team[]                 @relation("TeamLeader")
   consents               Consent[]
-  createdOrders          Order[]                @relation("OrderCreator")
-  submittedWork          Submission[]           @relation("SubmissionAuthor")
+  createdOrders              Order[]             @relation("OrderCreator")
+  submittedPaymentClaims     PaymentSubmission[] @relation("PaymentSubmitter")
+  reviewedPaymentClaims      PaymentSubmission[] @relation("PaymentReviewer")
+  submittedWork              Submission[]        @relation("SubmissionAuthor")
   reviewedWork           Submission[]           @relation("SubmissionReviewer")
   issuedQrs              QrToken[]              @relation("QrIssuer")
   revokedQrs             QrToken[]              @relation("QrRevoker")
@@ -269,6 +277,7 @@ model Event {
   rules                Rule[]
   faqs                 Faq[]
   orders               Order[]
+  paymentSubmissions   PaymentSubmission[]
   submissions          Submission[]
   qrTokens             QrToken[]
   checkIns             CheckIn[]
@@ -330,6 +339,7 @@ model Team {
   members                TeamMember[]
   orders                 Order[]
   payments               Payment[]
+  paymentSubmissions     PaymentSubmission[]
   submissions            Submission[]
   qrTokens               QrToken[]
   checkIns               CheckIn[]
@@ -473,6 +483,55 @@ model WebhookEvent {
   @@unique([provider, providerEventId])
   @@index([processingStatus, receivedAt])
   @@map("webhook_events")
+}
+
+model PaymentSubmission {
+  id            String                  @id @default(uuid()) @db.Uuid
+  teamId        String                  @map("team_id") @db.Uuid
+  eventId       String                  @map("event_id") @db.Uuid
+  amountPaise   Int                     @map("amount_paise")
+  utr           String
+  status        PaymentSubmissionStatus @default(SUBMITTED)
+  rejectReason  String?                 @map("reject_reason")
+  submittedById String                  @map("submitted_by") @db.Uuid
+  reviewedById  String?                 @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime?               @map("reviewed_at") @db.Timestamptz(6)
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  team        Team               @relation(fields: [teamId, eventId], references: [id, eventId], onDelete: Restrict)
+  event       Event              @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  submittedBy User               @relation("PaymentSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy  User?              @relation("PaymentReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  screenshot  PaymentScreenshot?
+
+  @@index([status, createdAt])
+  @@index([teamId, createdAt])
+  @@map("payment_submissions")
+}
+
+model PaymentScreenshot {
+  id                  String   @id @default(uuid()) @db.Uuid
+  paymentSubmissionId String   @unique @map("payment_submission_id") @db.Uuid
+  mimeType            String   @map("mime_type")
+  sizeBytes           Int      @map("size_bytes")
+  data                Bytes
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  paymentSubmission PaymentSubmission @relation(fields: [paymentSubmissionId], references: [id], onDelete: Cascade)
+
+  @@map("payment_screenshots")
+}
+
+model SubmissionFile {
+  id        String   @id @default(uuid()) @db.Uuid
+  fileKey   String   @unique @map("file_key")
+  mimeType  String   @map("mime_type")
+  sizeBytes Int      @map("size_bytes")
+  data      Bytes
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("submission_files")
 }
 
 // ---------------------------------------------------------------------------

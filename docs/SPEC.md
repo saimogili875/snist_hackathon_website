@@ -17,7 +17,7 @@ Plain black background. Elegant gold serif for **NavaSrushti'27** (capital S). C
 - Team name, password for the lead's email, and for every member: name, phone, college, academic year, roll number, email.
 - OTP verification for the team-lead email only.
 - Save the team first. Unpaid teams show **Incomplete** with a warning to pay.
-- The Pay button is enabled only after saving. Payment through Razorpay.
+- The Pay panel is enabled only after saving for paid events (`feePaise > 0`). Payment via server-generated UPI QR and manual Super Admin UTR verification. Free events (`feePaise <= 0`) auto-confirm.
 - Only after server-verified payment, show the WhatsApp community link (placeholder).
 
 **Login**
@@ -79,7 +79,7 @@ UUID primary keys, separate readable team code (`NS27-HK-0001`), foreign keys, c
 - `teams`: `event_id`, `leader_user_id`, code, name, status, `problem_statement_id`, `locked_at`
 - `team_members`: `team_id`, `event_id`, name, email, phone (E.164), college, year, `roll_number`, `is_lead`
 - `consents`: member or user, channel, `granted_at`, `withdrawn_at`
-- `orders`, `payments`: amount in paise, unique Razorpay order and payment IDs
+- `payment_submissions`, `payment_screenshots`: amount in paise (copied from `events.fee_paise`), unique active 12-digit UTR, screenshot bytes, reviewer, status (`SUBMITTED | APPROVED | REJECTED`)
 - `webhook_events`: unique provider event ID, raw payload, `processed_at`
 - `problem_statements`: `event_id`, track, `team_limit`, `is_published`
 - `submissions`: `team_id`, type, URL or file key, version, review status
@@ -102,14 +102,12 @@ UUID primary keys, separate readable team code (`NS27-HK-0001`), foreign keys, c
 - Index team status, event, `created_at`, payment date, college.
 
 ## 6. Payments
-- Create the order on the server using the fee from the database.
-- Status flow: `INCOMPLETE` -> `PAYMENT_PENDING` -> `PAID`. Also `ON_HOLD`, `REJECTED`, `REFUNDED`.
-- Only a signature-verified webhook (or a server-side API reconciliation) marks `PAID`. The browser callback never does.
-- Verify the webhook HMAC on the **raw request body** before parsing.
-- Deliveries can repeat or arrive out of order: deduplicate by event ID and never move a `PAID` team backwards because of a late event.
-- Check amount, currency and order ID match. Flag mismatches for the admin.
-- Scheduled job reconciles pending orders in case a webhook is missed.
-- A team with a pending or paid order cannot be charged twice.
+- Free events (`feePaise <= 0`) auto-confirm and show no payment UI.
+- Paid events display a server-generated UPI QR (`upi://pay?pa=<VPA>&pn=<name>&am=<amount>&cu=INR&tn=<teamCode>`) plus a plain no-amount fallback QR.
+- Status flow: `INCOMPLETE` -> `PAYMENT_PENDING` (UTR + screenshot submitted) -> `PAID` (Super Admin approved). Also `ON_HOLD`, `REJECTED`, `REFUNDED`.
+- A UTR or screenshot from a student is a claim, never proof. **Only a `SUPER_ADMIN`, after checking the money in the bank statement, marks `PAID`.**
+- SQL constraints enforce 12-digit UTR format, positive amount, unique active UTR (`WHERE status <> 'REJECTED'`), and at most one `SUBMITTED` and one `APPROVED` row per team.
+- Approval locks the team row (`SELECT ... FOR UPDATE`), marks `PAID`, issues the food QR, queues confirmation email once, and writes an audit log. Rejection returns the team to `INCOMPLETE` with a reason so the student can resubmit.
 
 ## 7. QR, check-in and coupons
 - QR holds only an opaque signed token, never personal data.
@@ -148,4 +146,4 @@ UUID primary keys, separate readable team code (`NS27-HK-0001`), foreign keys, c
 Collect only the fields above. Show a consent notice and privacy policy, record consent, allow WhatsApp opt-out, and set a data deletion date after the event. Design with India's DPDP Act in mind.
 
 ## 11. Configuration placeholders
-Fees per event, team sizes, registration deadlines, community link, Razorpay keys and webhook secret, WhatsApp token and phone ID, Gmail credentials, Google OAuth client, Grok key, QR signing secret.
+Fees per event, team sizes, registration deadlines, community link, UPI VPA and payee name (`UPI_VPA`, `UPI_PAYEE_NAME`), WhatsApp token and phone ID, Gmail credentials, Google OAuth client, Grok key, QR signing secret.

@@ -19,9 +19,9 @@ function intFromEnv(name: string, fallback: number): number {
 }
 
 async function seedEvents() {
-  const communityUrlPlaceholder =
+  const communityUrlDefault =
     process.env.SEED_WHATSAPP_COMMUNITY_PLACEHOLDER ??
-    "https://chat.whatsapp.com/REPLACE_ME_PLACEHOLDER";
+    "https://chat.whatsapp.com/HTtmwQfmGbjDG4qk9C4M2K?s=cl&p=i&iam=2";
 
   // All timestamps stored in UTC.
   // Event dates in Asia/Kolkata (UTC+05:30):
@@ -35,7 +35,7 @@ async function seedEvents() {
       slug: "podcast",
       codePrefix: "NS27-PC",
       displayOrder: 1,
-      feePaise: intFromEnv("SEED_PODCAST_FEE_PAISE", process.env.NODE_ENV === "test" ? 100 : 0),
+      feePaise: intFromEnv("SEED_PODCAST_FEE_PAISE", 0),
       currency: "INR",
       minTeamSize: 1,
       maxTeamSize: 1,
@@ -45,7 +45,7 @@ async function seedEvents() {
       registrationDeadline: new Date("2027-01-28T18:29:59.000Z"), // 28 Jan 2027 23:59:59 IST
       startsAt: new Date("2027-01-29T04:30:00.000Z"), // 29 Jan 2027 10:00 IST
       endsAt: new Date("2027-01-29T07:30:00.000Z"), // 29 Jan 2027 13:00 IST
-      whatsappCommunityUrl: null,
+      whatsappCommunityUrl: communityUrlDefault,
     },
     {
       type: EventType.IDEATHON,
@@ -53,7 +53,7 @@ async function seedEvents() {
       slug: "ideathon",
       codePrefix: "NS27-ID",
       displayOrder: 2,
-      feePaise: intFromEnv("SEED_IDEATHON_FEE_PAISE", 50000), // Placeholder: Rs 500
+      feePaise: intFromEnv("SEED_IDEATHON_FEE_PAISE", 19900), // Rs 199
       currency: "INR",
       minTeamSize: 2,
       maxTeamSize: 4,
@@ -61,7 +61,7 @@ async function seedEvents() {
       registrationDeadline: new Date("2027-02-15T18:29:59.000Z"), // 15 Feb 2027 23:59:59 IST
       startsAt: new Date("2027-02-19T03:30:00.000Z"), // 19 Feb 2027 09:00 IST
       endsAt: new Date("2027-02-19T12:30:00.000Z"), // 19 Feb 2027 18:00 IST
-      whatsappCommunityUrl: communityUrlPlaceholder,
+      whatsappCommunityUrl: communityUrlDefault,
     },
     {
       type: EventType.HACKATHON,
@@ -69,7 +69,7 @@ async function seedEvents() {
       slug: "hackathon",
       codePrefix: "NS27-HK",
       displayOrder: 3,
-      feePaise: intFromEnv("SEED_HACKATHON_FEE_PAISE", 0), // Free for now (placeholder)
+      feePaise: intFromEnv("SEED_HACKATHON_FEE_PAISE", 199900), // Rs 1999
       currency: "INR",
       minTeamSize: 2,
       maxTeamSize: 4,
@@ -77,7 +77,7 @@ async function seedEvents() {
       registrationDeadline: new Date("2027-02-22T18:29:59.000Z"), // 22 Feb 2027 23:59:59 IST
       startsAt: new Date("2027-02-27T03:30:00.000Z"), // 27 Feb 2027 09:00 IST
       endsAt: new Date("2027-02-28T15:30:00.000Z"), // 28 Feb 2027 21:00 IST (36 hours)
-      whatsappCommunityUrl: communityUrlPlaceholder,
+      whatsappCommunityUrl: communityUrlDefault,
     },
   ];
 

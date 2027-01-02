@@ -7,7 +7,7 @@ import { handleApiError } from "@/lib/http";
 import { requireRole } from "@/modules/auth/guards";
 import { GMAIL_SEND_SCOPE } from "@/providers/email/gmail.provider";
 
-export const GMAIL_OAUTH_COOKIE_NAME = "ns27_gmail_oauth";
+const GMAIL_OAUTH_COOKIE_NAME = "ns27_gmail_oauth";
 
 /**
  * Initiates Google OAuth 2.0 consent with `gmail.send` scope (`access_type=offline`,

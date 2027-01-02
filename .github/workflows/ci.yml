@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: navasrushti_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres_ci_password@127.0.0.1:5432/navasrushti_ci
+      TEST_DATABASE_URL: postgresql://postgres:postgres_ci_password@127.0.0.1:5432/navasrushti_ci
+      APP_URL: http://127.0.0.1:3000
+      ALLOWED_ORIGINS: http://127.0.0.1:3000
+      ALLOW_MOCK_PROVIDERS: "true"
+      UPI_VPA: 9441714975-2@ibl
+      UPI_PAYEE_NAME: REDDEM VENKATA SATEESH REDDY
+      SESSION_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      OTP_PEPPER: 1123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      CSRF_SECRET: 2123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      QR_SIGNING_SECRET: 3123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      FILE_SIGNING_SECRET: 4123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      PII_HASH_PEPPER: 5123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Run database migrations
+        run: npx prisma migrate deploy
+
+      - name: Seed database
+        run: npm run db:seed
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit & Security Tests
+        run: npm run test:unit && npx vitest run tests/security
+
+      - name: Integration Tests
+        run: npm run test:integration
+
+      - name: Build
+        run: npm run build

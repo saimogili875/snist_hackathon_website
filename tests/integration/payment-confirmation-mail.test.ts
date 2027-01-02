@@ -3,7 +3,7 @@ import {
   DeliveryStatus,
   EventType,
   NotificationChannel,
-  PaymentVerifiedVia,
+  PaymentSubmissionStatus,
   PrismaClient,
   TeamStatus,
   UserRole,
@@ -11,7 +11,7 @@ import {
 import crypto from "node:crypto";
 import { clearMockEmailOutbox, getMockEmailOutbox, MockEmailProvider } from "@/providers/email/mock.provider";
 import { setEmailProviderForTest } from "@/providers/email";
-import { settleCapturedPayment } from "@/modules/payments/settlement";
+import { reviewUpiPayment } from "@/modules/payments/service";
 import { dispatchDelivery } from "@/modules/notifications/service";
 
 const dbUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
@@ -105,38 +105,49 @@ describe.skipIf(!hasDb)("Payment confirmation email queuing & worker dispatch (P
   });
 
   it("queues payment confirmation once per team, omits placeholder URL, and skips quiet hours & daily cap", async () => {
-    const order = await prisma.order.create({
+    const adminUser = await prisma.user.create({
+      data: { email: `payconf-admin-${suffix}@test.local`, role: UserRole.SUPER_ADMIN },
+    });
+    const submission = await prisma.paymentSubmission.create({
       data: {
         teamId,
         eventId,
-        createdByUserId: userId,
-        razorpayOrderId: `order_conf_${suffix}`,
-        receipt: `rcpt_${suffix}`,
         amountPaise: 100000,
-        currency: "INR",
+        utr: String(Math.floor(100000000000 + Math.random() * 899999999999)),
+        status: PaymentSubmissionStatus.SUBMITTED,
+        submittedById: userId,
       },
     });
-    createdOrderIds.push(order.id);
+    createdOrderIds.push(submission.id);
 
-    // 1. Settle via webhook -> queues PAYMENT_CONFIRMED without placeholder URL
-    const s1 = await settleCapturedPayment({
-      razorpayOrderId: order.razorpayOrderId,
-      razorpayPaymentId: `pay_conf_${suffix}`,
-      amountPaise: 100000,
-      currency: "INR",
-      verifiedVia: PaymentVerifiedVia.WEBHOOK,
-    });
-    expect(s1).toEqual({ outcome: "CAPTURED", teamId, teamStatus: TeamStatus.PAID });
+    const adminSession = {
+      sessionId: crypto.randomUUID(),
+      userId: adminUser.id,
+      email: adminUser.email,
+      role: UserRole.SUPER_ADMIN,
+      csrfSecret: "csrf",
+      expiresAt: new Date(Date.now() + 3600_000),
+    };
+    const ctx = { ip: "127.0.0.1", ipHash: `payconf-ip-${suffix}` };
 
-    // 2. Re-running settlement via reconciliation must not duplicate or break tx
-    const s2 = await settleCapturedPayment({
-      razorpayOrderId: order.razorpayOrderId,
-      razorpayPaymentId: `pay_conf_${suffix}`,
-      amountPaise: 100000,
-      currency: "INR",
-      verifiedVia: PaymentVerifiedVia.RECONCILIATION,
+    // 1. Approve via Super Admin -> queues PAYMENT_CONFIRMED without placeholder URL
+    const s1 = await reviewUpiPayment({
+      submissionId: submission.id,
+      action: "APPROVE",
+      session: adminSession,
+      ctx,
     });
-    expect(s2).toEqual({ outcome: "ALREADY_RECORDED" });
+    expect(s1.status).toBe(PaymentSubmissionStatus.APPROVED);
+    expect(s1.teamStatus).toBe(TeamStatus.PAID);
+
+    // 2. Re-running approval must be idempotent and not duplicate email
+    const s2 = await reviewUpiPayment({
+      submissionId: submission.id,
+      action: "APPROVE",
+      session: adminSession,
+      ctx,
+    });
+    expect(s2.idempotent).toBe(true);
 
     const deliveries = await prisma.notificationDelivery.findMany({
       where: { teamId, purpose: "PAYMENT_CONFIRMED" },

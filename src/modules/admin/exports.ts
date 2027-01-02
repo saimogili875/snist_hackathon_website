@@ -55,8 +55,17 @@ export async function buildExportTable(
   }
 
   if (resource === "payments") {
-    const payments = await db.payment.findMany({
-      include: { team: { select: { code: true, name: true, event: { select: { name: true } } } } },
+    const submissions = await db.paymentSubmission.findMany({
+      include: {
+        team: {
+          select: {
+            code: true,
+            name: true,
+            event: { select: { name: true, currency: true } },
+          },
+        },
+        reviewedBy: { select: { email: true } },
+      },
       orderBy: { createdAt: "desc" },
     });
 
@@ -70,23 +79,21 @@ export async function buildExportTable(
         "Amount (INR)",
         "Currency",
         "Status",
-        "Razorpay Order ID",
-        "Razorpay Payment ID",
-        "Verified Via",
-        "Mismatch Reason",
+        "UTR",
+        "Reviewed By",
+        "Reject Reason",
       ],
-      rows: payments.map((p) => [
-        formatIst(p.paidAt ?? p.createdAt),
+      rows: submissions.map((p) => [
+        formatIst(p.reviewedAt ?? p.createdAt),
         p.team.code,
         p.team.name,
         p.team.event.name,
         (p.amountPaise / 100).toFixed(2),
-        p.currency,
+        p.team.event.currency,
         p.status,
-        p.razorpayOrderId,
-        p.razorpayPaymentId,
-        p.verifiedVia,
-        p.mismatchReason ?? "",
+        p.utr,
+        p.reviewedBy?.email ?? "",
+        p.rejectReason ?? "",
       ]),
     };
   }

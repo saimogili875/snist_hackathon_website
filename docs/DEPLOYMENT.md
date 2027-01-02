@@ -19,7 +19,7 @@ Start from [`.env.example`](../.env.example). Every secret must be uniquely gene
 - `DATABASE_URL` (least-privilege app role; run migrations with a separate migration role if preferred)
 - `SESSION_SECRET`, `OTP_PEPPER`, `CSRF_SECRET`, `QR_SIGNING_SECRET`, `FILE_SIGNING_SECRET`, `PII_HASH_PEPPER`
 - Live provider keys:
-  - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+  - `UPI_VPA`, `UPI_PAYEE_NAME`
   - `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`
   - `EMAIL_PROVIDER=gmail_api`, `EMAIL_FROM=navasrushti@sreenidhi.edu.in`, `GMAIL_SENDER_EMAIL=navasrushti@sreenidhi.edu.in`, `GMAIL_REFRESH_TOKEN` (uses HTTPS Gmail API on port 443, compatible with Render Free; register `https://<domain>/api/auth/gmail/callback` in Google Cloud Console and visit `/api/auth/gmail/start` as `SUPER_ADMIN` to generate the refresh token)
   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
@@ -45,9 +45,6 @@ Confirmation emails and scheduled reminders are sent only by the worker process 
 - **Non-Docker / Node host:** run `npm run worker:start` with the same `DATABASE_URL`, `BREVO_API_KEY` / `SMTP_*`, `EMAIL_FROM`, `PG_BOSS_SCHEMA`, and `WORKER_CONCURRENCY` env vars.
 
 ## 4. Webhook Endpoints to Register
-- **Razorpay**: `POST https://<domain>/api/webhooks/razorpay`
-  - Subscribe to: `payment.captured`, `order.paid`, `payment.failed`, `refund.processed`
-  - Secret: `RAZORPAY_WEBHOOK_SECRET`
 - **WhatsApp Business Cloud API**: `GET/POST https://<domain>/api/webhooks/whatsapp`
   - Verify token: `WHATSAPP_WEBHOOK_VERIFY_TOKEN`
   - App secret (for `X-Hub-Signature-256`): `WHATSAPP_APP_SECRET`

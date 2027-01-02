@@ -4,10 +4,6 @@ import { getEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { pruneExpiredRateLimits } from "@/lib/rate-limit";
 import {
-  RECONCILE_PAYMENTS_QUEUE,
-  runReconcilePaymentsJob,
-} from "@/worker/jobs/reconcile-payments";
-import {
   DISPATCH_DELIVERIES_QUEUE,
   REMINDER_TICK_QUEUE,
   runDispatchDueDeliveriesJob,
@@ -27,19 +23,17 @@ async function startWorker() {
 
   await boss.start();
   await boss.createQueue("maintenance.prune-rate-limits");
-  await boss.createQueue(RECONCILE_PAYMENTS_QUEUE);
   await boss.createQueue(REMINDER_TICK_QUEUE);
   await boss.createQueue(DISPATCH_DELIVERIES_QUEUE);
+
+  // Unschedule legacy payment reconciliation job if present in pg-boss.
+  await boss.unschedule("payments.reconcile").catch(() => undefined);
+  await boss.unschedule("reconcile-payments").catch(() => undefined);
 
   await boss.schedule("maintenance.prune-rate-limits", "*/15 * * * *");
   await boss.work("maintenance.prune-rate-limits", async () => {
     const pruned = await pruneExpiredRateLimits();
     logger.info("Pruned expired rate limit buckets", { pruned });
-  });
-
-  await boss.schedule(RECONCILE_PAYMENTS_QUEUE, "*/10 * * * *");
-  await boss.work(RECONCILE_PAYMENTS_QUEUE, async () => {
-    await runReconcilePaymentsJob();
   });
 
   await boss.schedule(REMINDER_TICK_QUEUE, "*/15 * * * *");

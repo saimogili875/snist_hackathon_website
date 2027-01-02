@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   AnnouncementSeverity,
-  PaymentStatus,
+  PaymentSubmissionStatus,
   QrPurpose,
   SubmissionReviewStatus,
   TeamStatus,
@@ -25,8 +25,8 @@ export const adminTeamsQuerySchema = z.object({
 
 export const adminPaymentsQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
-  eventSlug: z.enum(["hackathon", "ideathon"]).optional(),
-  status: z.nativeEnum(PaymentStatus).optional(),
+  eventSlug: z.enum(["hackathon", "ideathon", "podcast"]).optional(),
+  status: z.nativeEnum(PaymentSubmissionStatus).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });

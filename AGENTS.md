@@ -12,7 +12,7 @@ architect. Where convenience and security conflict, choose security and say so.
 # Architecture
 - Modular monolith: modules/{auth,teams,payments,events,checkin,notifications,admin,chatbot}
 - Route handlers stay thin. Business rules live in module services.
-- External providers (Razorpay, WhatsApp, Gmail, Google, Grok) sit behind
+- External providers (WhatsApp, Gmail, Google, Grok) sit behind
   interfaces, each with a mock used when keys are absent.
 
 # Security (non-negotiable)

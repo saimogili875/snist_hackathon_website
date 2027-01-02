@@ -42,9 +42,10 @@ export default function RefundPolicyPage() {
               2. Duplicate or Failed Transactions
             </h2>
             <p className="mt-2">
-              [PLACEHOLDER: Specify how duplicate charges or debited-but-failed
-              Razorpay transactions are verified and refunded (e.g., within X
-              business days to the original payment method).]
+              [PLACEHOLDER: Specify how duplicate UPI transfers or
+              unmatched/rejected UTR submissions are verified against the bank
+              statement and refunded (e.g., within X business days to the
+              sender&apos;s UPI account).]
             </p>
           </section>
 
@@ -63,8 +64,8 @@ export default function RefundPolicyPage() {
               4. Requesting Support
             </h2>
             <p className="mt-2">
-              For payment or refund queries, share your Team ID and Razorpay
-              Order/Payment ID with{" "}
+              For payment or refund queries, share your Team ID and 12-digit
+              UPI UTR / Reference Number with{" "}
               <a href="mailto:navasrushti@sreenidhi.edu.in" className="text-[var(--gold)] underline underline-offset-4">
                 navasrushti@sreenidhi.edu.in
               </a>{" "}

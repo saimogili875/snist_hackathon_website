@@ -58,9 +58,12 @@ export default function PrivacyPage() {
             </h2>
             <p className="mt-2">
               QR codes contain only opaque signed tokens — never personal
-              details. Access to participant data is restricted on the server by
-              role and team ownership. Personal data is scheduled for deletion
-              after the event closes, while non-personal audit records may be
+              details. For paid events, we also store the submitted 12-digit
+              UPI UTR reference number and payment screenshot solely for payment
+              verification; screenshots are stored in private database storage
+              and accessible only to the submitting team and Super Admins.
+              Personal data and payment screenshots are scheduled for deletion
+              after the event closes, while minimal UTR and audit records may be
               retained briefly for accounting and security compliance.
             </p>
           </section>

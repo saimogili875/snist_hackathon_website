@@ -63,19 +63,23 @@ interface TeamRow {
 
 interface PaymentRow {
   id: string;
-  orderId: string;
-  teamId?: string;
+  teamId: string;
   teamCode: string;
   teamName: string;
+  teamStatus: string;
+  eventSlug: string;
   eventName: string;
-  razorpayPaymentId: string;
+  utr: string;
   amountPaise: number;
   currency: string;
-  status: string;
-  verifiedVia: string;
-  mismatchReason: string | null;
+  status: "SUBMITTED" | "APPROVED" | "REJECTED";
+  rejectReason: string | null;
+  screenshotUrl: string;
+  reviewerName: string | null;
+  ageMinutes: number;
   dateIst: string;
-  paidAt: string;
+  createdAt: string;
+  reviewedAt: string | null;
 }
 
 interface EventConfigRow {
@@ -432,15 +436,29 @@ export function AdminConsole({ initialSummary }: { initialSummary: SummaryData }
     }
   }
 
-  async function reconcileOrder(orderId: string) {
-    const res = await apiPostJson<{ outcome?: string; error?: { message?: string } }>(
-      `/api/admin/payments/${orderId}/reconcile`,
-      {},
-    );
+  async function reviewPaymentSubmission(
+    submissionId: string,
+    action: "APPROVE" | "REJECT",
+    reason?: string,
+  ) {
+    const res = await apiPostJson<{
+      idempotent?: boolean;
+      status?: string;
+      error?: { message?: string };
+    }>(`/api/admin/payments/${submissionId}/review`, {
+      action,
+      ...(reason ? { reason } : {}),
+    });
     setFeedback(
       res.ok
-        ? { kind: "ok", text: `Reconcile outcome: ${res.data.outcome ?? "checked"} (audit logged).` }
-        : { kind: "err", text: res.data.error?.message ?? "Failed." },
+        ? {
+            kind: "ok",
+            text:
+              action === "APPROVE"
+                ? "Payment approved. Team marked PAID and confirmation artifacts queued."
+                : "Payment rejected. Team returned to INCOMPLETE with reason.",
+          }
+        : { kind: "err", text: res.data.error?.message ?? "Payment review failed." },
     );
     void loadTabData();
   }
@@ -448,7 +466,7 @@ export function AdminConsole({ initialSummary }: { initialSummary: SummaryData }
   const navItems: Array<[AdminTab, string]> = [
     ["overview", "Overview & Reports"],
     ["teams", "Teams Directory"],
-    ["payments", "Date-wise Payments"],
+    ["payments", "UPI Payments Queue"],
     ["notifications", "Notifications"],
     ["live", "Submissions & Check-ins"],
     ["flags", "Feature Flags (Toggles)"],
@@ -627,7 +645,7 @@ export function AdminConsole({ initialSummary }: { initialSummary: SummaryData }
                   ["Paid Teams", summary.paidTeams],
                   ["Revenue (INR)", (summary.totalRevenuePaise / 100).toLocaleString("en-IN")],
                   ["On Hold / Rejected", `${summary.onHoldTeams} / ${summary.rejectedTeams}`],
-                  ["Payment Mismatches", summary.mismatchPayments],
+                  ["Pending UPI Reviews", summary.mismatchPayments],
                   ["Check-ins", summary.totalCheckIns],
                   ["Meals Redeemed", summary.totalCoupons],
                 ].map(([label, val]) => (
@@ -934,8 +952,8 @@ export function AdminConsole({ initialSummary }: { initialSummary: SummaryData }
                   <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
                   <input
                     type="search"
-                    aria-label="Search payments by team code, team name, or order ID"
-                    placeholder="Search team code, team name, or Razorpay ID..."
+                    aria-label="Search payments by team code, team name, or UTR"
+                    placeholder="Search team code, team name, or 12-digit UTR..."
                     value={paymentSearch}
                     onChange={(e) => {
                       setPaymentSearch(e.target.value);
@@ -968,44 +986,91 @@ export function AdminConsole({ initialSummary }: { initialSummary: SummaryData }
               {!tabLoading && !tabError && payments.length > 0 && (
                 <div className="overflow-x-auto rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
                   <table className="w-full text-left text-xs">
-                    <caption className="visually-hidden">Date-wise payments</caption>
+                    <caption className="visually-hidden">UPI payment submissions</caption>
                     <thead className="border-b border-[var(--border-subtle)] uppercase tracking-wider text-[var(--text-muted)]">
                       <tr>
                         <th scope="col" className="p-3">Date (IST)</th>
                         <th scope="col" className="p-3">Team</th>
                         <th scope="col" className="p-3">Event</th>
                         <th scope="col" className="p-3">Amount</th>
+                        <th scope="col" className="p-3">UTR</th>
+                        <th scope="col" className="p-3">Screenshot</th>
                         <th scope="col" className="p-3">Status</th>
-                        <th scope="col" className="p-3">Via</th>
-                        <th scope="col" className="p-3">Action</th>
+                        <th scope="col" className="p-3">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border-subtle)]">
                       {payments.map((p) => (
                         <tr key={p.id}>
-                          <td className="p-3 font-mono">{p.dateIst}</td>
+                          <td className="p-3 font-mono">
+                            <div>{p.dateIst}</div>
+                            {p.status === "SUBMITTED" && (
+                              <div className="text-[10px] text-[var(--text-muted)]">{p.ageMinutes}m ago</div>
+                            )}
+                          </td>
                           <td className="p-3">
-                            {p.teamId ? (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedTeamId(p.teamId!)}
-                                className="font-mono text-[var(--gold)] hover:underline"
-                              >
-                                {p.teamCode}
-                              </button>
-                            ) : (
-                              p.teamCode
-                            )}{" "}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTeamId(p.teamId)}
+                              className="font-mono text-[var(--gold)] hover:underline"
+                            >
+                              {p.teamCode}
+                            </button>{" "}
                             — {p.teamName}
                           </td>
                           <td className="p-3 text-[var(--text-secondary)]">{p.eventName}</td>
                           <td className="p-3">{p.currency} {(p.amountPaise / 100).toLocaleString("en-IN")}</td>
-                          <td className="p-3">{p.status}{p.mismatchReason ? ` (${p.mismatchReason})` : ""}</td>
-                          <td className="p-3">{p.verifiedVia}</td>
+                          <td className="p-3 font-mono">{p.utr}</td>
                           <td className="p-3">
-                            <button type="button" onClick={() => void reconcileOrder(p.orderId)} className="rounded-sm border border-[var(--border-default)] px-2.5 py-1 hover:border-[var(--gold)]">
-                              Reconcile
-                            </button>
+                            <a
+                              href={p.screenshotUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[var(--gold)] underline hover:text-[var(--gold-bright)]"
+                            >
+                              View Proof
+                            </a>
+                          </td>
+                          <td className="p-3">
+                            <span className={
+                              p.status === "APPROVED"
+                                ? "text-[var(--emerald-text)]"
+                                : p.status === "REJECTED"
+                                  ? "text-[var(--maroon-text)]"
+                                  : "text-[var(--mustard-text)]"
+                            }>
+                              {p.status}
+                            </span>
+                            {p.rejectReason ? ` (${p.rejectReason})` : ""}
+                          </td>
+                          <td className="p-3">
+                            {p.status === "SUBMITTED" ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void reviewPaymentSubmission(p.id, "APPROVE")}
+                                  className="rounded-sm border border-[var(--emerald)] bg-[#3D6E52]/20 px-2.5 py-1 font-semibold text-[var(--emerald-text)] hover:bg-[#3D6E52]/35"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const reason = window.prompt("Enter rejection reason (min 3 chars):");
+                                    if (reason && reason.trim().length >= 3) {
+                                      void reviewPaymentSubmission(p.id, "REJECT", reason.trim());
+                                    }
+                                  }}
+                                  className="rounded-sm border border-[var(--maroon)] bg-[#7A2E3A]/20 px-2.5 py-1 font-semibold text-[var(--maroon-text)] hover:bg-[#7A2E3A]/35"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[var(--text-muted)]">
+                                {p.reviewerName ?? "Reviewed"}
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))}

@@ -12,7 +12,7 @@ import {
 import { sendOtpForPurpose, verifyOtpForPurpose } from "@/modules/auth/service";
 import { registerTeam } from "@/modules/teams/service";
 import { confirmExistingFreeTeams } from "@/modules/payments/settlement";
-import { createOrReuseOrder } from "@/modules/payments/service";
+import { submitUpiPayment } from "@/modules/payments/service";
 import { getStudentDashboardBySlug } from "@/modules/events/dashboard";
 import { lockProblemStatementForTeam } from "@/modules/events/problem-lock";
 import {
@@ -173,9 +173,18 @@ describe.skipIf(!hasDb)("Free events (feePaise = 0) auto-confirmation & notifica
     const afterLock = await prisma.team.findUniqueOrThrow({ where: { id: reg.team.id } });
     expect(afterLock.problemStatementId).toBe(problemId);
 
-    // Order creation is rejected for free events
-    await expect(createOrReuseOrder(reg.team.id, session, ctx)).rejects.toMatchObject({
-      code: "ALREADY_PAID",
+    // UPI payment submission is rejected for free events
+    const pngStub = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    await expect(
+      submitUpiPayment({
+        teamId: reg.team.id,
+        utr: "900000000001",
+        screenshotBuffer: pngStub,
+        session,
+        ctx,
+      }),
+    ).rejects.toMatchObject({
+      code: "ZERO_FEE_EVENT",
     });
 
     // Confirmation email queued EXACTLY ONCE with dedupeKey payconf:<teamId>

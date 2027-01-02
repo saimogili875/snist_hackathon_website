@@ -1,5 +1,5 @@
 import {
-  PaymentStatus,
+  PaymentSubmissionStatus,
   Prisma,
   QrPurpose,
   SubmissionReviewStatus,
@@ -12,6 +12,7 @@ import type { AuthSession } from "@/modules/auth/session";
 import type { RequestContext } from "@/modules/auth/service";
 import { issueOpaqueQrToken } from "@/modules/checkin/qr-token";
 import { writeAuditLog } from "@/modules/admin/audit";
+import { ensureConfirmedTeamArtifacts, formatAmountInr } from "@/modules/payments/settlement";
 
 export async function getAdminReportsSummary() {
   const [
@@ -38,14 +39,14 @@ export async function getAdminReportsSummary() {
     db.team.count({ where: { status: TeamStatus.PAID } }),
     db.team.count({ where: { status: TeamStatus.ON_HOLD } }),
     db.team.count({ where: { status: TeamStatus.REJECTED } }),
-    db.payment.count({ where: { status: PaymentStatus.MISMATCH } }),
+    db.paymentSubmission.count({ where: { status: PaymentSubmissionStatus.SUBMITTED } }),
     db.checkIn.count(),
     db.couponRedemption.count(),
-    db.payment.findMany({
-      where: { status: PaymentStatus.CAPTURED },
+    db.paymentSubmission.findMany({
+      where: { status: PaymentSubmissionStatus.APPROVED },
       select: {
         amountPaise: true,
-        paidAt: true,
+        reviewedAt: true,
         createdAt: true,
         team: { select: { event: { select: { slug: true } } } },
       },
@@ -79,7 +80,7 @@ export async function getAdminReportsSummary() {
     if (slug === "hackathon") hackathonRevenuePaise += p.amountPaise;
     if (slug === "ideathon") ideathonRevenuePaise += p.amountPaise;
 
-    const dateKey = getIstParts(p.paidAt ?? p.createdAt).dateKey;
+    const dateKey = getIstParts(p.reviewedAt ?? p.createdAt).dateKey;
     const entry = dateWiseMap.get(dateKey) ?? { dateIst: dateKey, count: 0, amountPaise: 0 };
     entry.count += 1;
     entry.amountPaise += p.amountPaise;
@@ -216,8 +217,13 @@ export async function getAdminTeamDetail(teamId: string) {
     include: {
       event: { select: { id: true, name: true, slug: true, feePaise: true, currency: true } },
       members: { orderBy: [{ isLead: "desc" }, { createdAt: "asc" }] },
-      orders: { orderBy: { createdAt: "desc" } },
-      payments: { orderBy: { createdAt: "desc" } },
+      paymentSubmissions: {
+        orderBy: { createdAt: "desc" },
+        include: {
+          reviewedBy: { select: { email: true } },
+          screenshot: { select: { mimeType: true, sizeBytes: true } },
+        },
+      },
       problemStatement: true,
       submissions: { orderBy: [{ type: "asc" }, { version: "desc" }] },
       mentorAssignments: { include: { mentor: true } },
@@ -240,49 +246,95 @@ export async function updateAdminTeam(params: {
   session: AuthSession;
   ctx: RequestContext;
 }) {
-  const existing = await db.team.findUnique({ where: { id: params.teamId } });
-  if (!existing) throw new AppError(404, "TEAM_NOT_FOUND", "Team not found.");
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT "id" FROM "teams" WHERE "id" = ${params.teamId}::uuid FOR UPDATE
+    `;
 
-  const nextStatus = params.status ?? existing.status;
-  const nextReason =
-    nextStatus === TeamStatus.ON_HOLD || nextStatus === TeamStatus.REJECTED
-      ? (params.statusReason ?? existing.statusReason ?? "").trim()
-      : params.statusReason === undefined
-        ? existing.statusReason
-        : params.statusReason;
+    const existing = await tx.team.findUnique({
+      where: { id: params.teamId },
+      include: {
+        event: {
+          select: {
+            id: true,
+            name: true,
+            feePaise: true,
+            currency: true,
+            whatsappCommunityUrl: true,
+          },
+        },
+        members: {
+          where: { isLead: true },
+          take: 1,
+          select: { id: true, name: true, email: true },
+        },
+      },
+    });
+    if (!existing) throw new AppError(404, "TEAM_NOT_FOUND", "Team not found.");
 
-  if (
-    (nextStatus === TeamStatus.ON_HOLD || nextStatus === TeamStatus.REJECTED) &&
-    !nextReason
-  ) {
-    throw new AppError(400, "REASON_REQUIRED", "A reason is required for ON_HOLD or REJECTED status.");
-  }
+    const nextStatus = params.status ?? existing.status;
+    const nextReason =
+      nextStatus === TeamStatus.ON_HOLD || nextStatus === TeamStatus.REJECTED
+        ? (params.statusReason ?? existing.statusReason ?? "").trim()
+        : params.statusReason === undefined
+          ? existing.statusReason
+          : params.statusReason;
 
-  const updated = await db.team.update({
-    where: { id: params.teamId },
-    data: {
-      ...(params.name ? { name: params.name.trim() } : {}),
-      ...(params.status
-        ? {
-            previousStatus: existing.status,
-            status: nextStatus,
-            statusReason: nextReason,
-          }
-        : {}),
-    },
+    if (
+      (nextStatus === TeamStatus.ON_HOLD || nextStatus === TeamStatus.REJECTED) &&
+      !nextReason
+    ) {
+      throw new AppError(400, "REASON_REQUIRED", "A reason is required for ON_HOLD or REJECTED status.");
+    }
+
+    const updated = await tx.team.update({
+      where: { id: params.teamId },
+      data: {
+        ...(params.name ? { name: params.name.trim() } : {}),
+        ...(params.status
+          ? {
+              previousStatus: existing.status,
+              status: nextStatus,
+              statusReason: nextReason,
+            }
+          : {}),
+      },
+    });
+
+    if (nextStatus === TeamStatus.PAID && existing.status !== TeamStatus.PAID) {
+      await ensureConfirmedTeamArtifacts(tx, {
+        teamId: existing.id,
+        eventId: existing.eventId,
+        leaderUserId: existing.leaderUserId,
+        teamName: updated.name,
+        teamCode: existing.code,
+        eventName: existing.event.name,
+        whatsappCommunityUrl: existing.event.whatsappCommunityUrl,
+        lead: existing.members[0],
+        isFree: existing.event.feePaise <= 0,
+        amountFormatted:
+          existing.event.feePaise > 0
+            ? formatAmountInr(existing.event.feePaise, existing.event.currency)
+            : undefined,
+      });
+    }
+
+    await tx.auditLog.create({
+      data: {
+        actorUserId: params.session.userId,
+        actorRole: params.session.role,
+        action: "ADMIN_TEAM_UPDATED",
+        targetType: "Team",
+        targetId: updated.id,
+        beforeJson: { name: existing.name, status: existing.status, statusReason: existing.statusReason },
+        afterJson: { name: updated.name, status: updated.status, statusReason: updated.statusReason },
+        ip: params.ctx.ip,
+        requestId: params.ctx.requestId,
+      },
+    });
+
+    return updated;
   });
-
-  await writeAuditLog({
-    session: params.session,
-    action: "ADMIN_TEAM_UPDATED",
-    targetType: "Team",
-    targetId: updated.id,
-    before: { name: existing.name, status: existing.status, statusReason: existing.statusReason },
-    after: { name: updated.name, status: updated.status, statusReason: updated.statusReason },
-    ctx: params.ctx,
-  });
-
-  return updated;
 }
 
 export async function reissueTeamQr(params: {
@@ -411,14 +463,14 @@ export async function updateAdminEventConfig(params: {
 
 export async function listAdminPayments(query?: {
   q?: string;
-  eventSlug?: "hackathon" | "ideathon";
-  status?: PaymentStatus;
+  eventSlug?: "hackathon" | "ideathon" | "podcast";
+  status?: PaymentSubmissionStatus;
   limit?: number;
   offset?: number;
 }) {
   const limit = query?.limit ?? 50;
   const offset = query?.offset ?? 0;
-  const where: Prisma.PaymentWhereInput = {};
+  const where: Prisma.PaymentSubmissionWhereInput = {};
 
   if (query?.status) {
     where.status = query.status;
@@ -429,20 +481,20 @@ export async function listAdminPayments(query?: {
   if (query?.q && query.q.trim()) {
     const q = query.q.trim();
     where.OR = [
-      { razorpayOrderId: { contains: q, mode: "insensitive" } },
-      { razorpayPaymentId: { contains: q, mode: "insensitive" } },
+      { utr: { contains: q, mode: "insensitive" } },
       { team: { code: { contains: q, mode: "insensitive" } } },
       { team: { name: { contains: q, mode: "insensitive" } } },
     ];
   }
 
-  const [total, payments] = await Promise.all([
-    db.payment.count({ where }),
-    db.payment.findMany({
+  const nowMs = Date.now();
+  const [total, submissions] = await Promise.all([
+    db.paymentSubmission.count({ where }),
+    db.paymentSubmission.findMany({
       where,
       skip: offset,
       take: limit,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
       include: {
         team: {
           select: {
@@ -450,32 +502,37 @@ export async function listAdminPayments(query?: {
             code: true,
             name: true,
             status: true,
-            event: { select: { slug: true, name: true } },
+            event: { select: { slug: true, name: true, currency: true } },
           },
         },
+        reviewedBy: { select: { email: true } },
+        screenshot: { select: { mimeType: true, sizeBytes: true } },
       },
     }),
   ]);
 
   return {
-    payments: payments.map((p) => ({
-      id: p.id,
-      orderId: p.orderId,
-      teamId: p.team.id,
-      teamCode: p.team.code,
-      teamName: p.team.name,
-      teamStatus: p.team.status,
-      eventSlug: p.team.event.slug,
-      eventName: p.team.event.name,
-      razorpayOrderId: p.razorpayOrderId,
-      razorpayPaymentId: p.razorpayPaymentId,
-      amountPaise: p.amountPaise,
-      currency: p.currency,
-      status: p.status,
-      verifiedVia: p.verifiedVia,
-      mismatchReason: p.mismatchReason,
-      dateIst: getIstParts(p.paidAt ?? p.createdAt).dateKey,
-      paidAt: (p.paidAt ?? p.createdAt).toISOString(),
+    payments: submissions.map((s) => ({
+      id: s.id,
+      teamId: s.team.id,
+      teamCode: s.team.code,
+      teamName: s.team.name,
+      teamStatus: s.team.status,
+      eventSlug: s.team.event.slug,
+      eventName: s.team.event.name,
+      utr: s.utr,
+      amountPaise: s.amountPaise,
+      currency: s.team.event.currency,
+      status: s.status,
+      rejectReason: s.rejectReason,
+      screenshotUrl: `/api/payments/${s.id}/screenshot`,
+      screenshotMimeType: s.screenshot?.mimeType ?? null,
+      screenshotSizeBytes: s.screenshot?.sizeBytes ?? 0,
+      reviewerName: s.reviewedBy?.email ?? null,
+      ageMinutes: Math.max(0, Math.floor((nowMs - s.createdAt.getTime()) / 60_000)),
+      dateIst: getIstParts(s.reviewedAt ?? s.createdAt).dateKey,
+      createdAt: s.createdAt.toISOString(),
+      reviewedAt: s.reviewedAt?.toISOString() ?? null,
     })),
     total,
     limit,

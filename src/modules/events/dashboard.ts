@@ -28,7 +28,7 @@ export interface TeamDashboardPayload {
     registrationDeadline: string;
     startsAt: string;
     endsAt: string;
-    whatsappCommunityUrl: string | null; // Strictly null unless status === PAID
+    whatsappCommunityUrl: string | null; // Null until PAYMENT_PENDING or PAID
   };
   members: Array<{
     id: string;
@@ -42,12 +42,14 @@ export interface TeamDashboardPayload {
   }>;
   payments: Array<{
     id: string;
-    razorpayOrderId: string;
-    razorpayPaymentId: string;
+    utr: string;
     amountPaise: number;
     currency: string;
     status: string;
-    paidAt: string | null;
+    rejectReason: string | null;
+    createdAt: string;
+    reviewedAt: string | null;
+    screenshotUrl: string;
   }>;
   qrs: {
     registrationToken: string | null;
@@ -127,7 +129,8 @@ export interface TeamDashboardPayload {
 
 /**
  * Loads the complete student dashboard strictly scoped to the signed-in team lead.
- * Never returns whatsappCommunityUrl or FOOD_COUPON QR unless status === PAID.
+ * Never returns FOOD_COUPON QR unless status === PAID.
+ * Returns whatsappCommunityUrl when status === PAYMENT_PENDING or PAID.
  */
 export async function getStudentDashboardBySlug(
   eventSlug: "podcast" | "hackathon" | "ideathon",
@@ -144,7 +147,7 @@ export async function getStudentDashboardBySlug(
     },
     include: {
       members: { orderBy: [{ isLead: "desc" }, { createdAt: "asc" }] },
-      payments: { orderBy: { createdAt: "desc" }, take: 10 },
+      paymentSubmissions: { orderBy: { createdAt: "desc" }, take: 10 },
       qrTokens: { where: { revokedAt: null } },
       submissions: { orderBy: [{ type: "asc" }, { version: "desc" }] },
       mentorAssignments: { include: { mentor: true } },
@@ -198,6 +201,7 @@ export async function getStudentDashboardBySlug(
     ]);
 
   const isPaid = team.status === TeamStatus.PAID;
+  const canSeeWhatsapp = isPaid || team.status === TeamStatus.PAYMENT_PENDING;
   const regQr = team.qrTokens.find((q) => q.purpose === QrPurpose.REGISTRATION);
   const foodQr = team.qrTokens.find((q) => q.purpose === QrPurpose.FOOD_COUPON);
 
@@ -229,7 +233,9 @@ export async function getStudentDashboardBySlug(
       registrationDeadline: event.registrationDeadline.toISOString(),
       startsAt: event.startsAt.toISOString(),
       endsAt: event.endsAt.toISOString(),
-      whatsappCommunityUrl: isPaid ? sanitizeCommunityUrl(event.whatsappCommunityUrl) : null,
+      whatsappCommunityUrl: canSeeWhatsapp
+        ? sanitizeCommunityUrl(event.whatsappCommunityUrl)
+        : null,
     },
     members: team.members.map((m) => ({
       id: m.id,
@@ -241,14 +247,16 @@ export async function getStudentDashboardBySlug(
       rollNumber: m.rollNumber,
       isLead: m.isLead,
     })),
-    payments: team.payments.map((p) => ({
+    payments: team.paymentSubmissions.map((p) => ({
       id: p.id,
-      razorpayOrderId: p.razorpayOrderId,
-      razorpayPaymentId: p.razorpayPaymentId,
+      utr: p.utr,
       amountPaise: p.amountPaise,
-      currency: p.currency,
+      currency: event.currency,
       status: p.status,
-      paidAt: p.paidAt?.toISOString() ?? null,
+      rejectReason: p.rejectReason,
+      createdAt: p.createdAt.toISOString(),
+      reviewedAt: p.reviewedAt?.toISOString() ?? null,
+      screenshotUrl: `/api/payments/${p.id}/screenshot`,
     })),
     qrs: {
       registrationToken: regQr ? deriveQrTokenFromId(regQr.id).rawToken : null,

@@ -18,10 +18,7 @@ import { CircuitTreeEmblem } from "@/components/brand/CircuitTreeEmblem";
 import { QrDisplay } from "@/components/ui/QrDisplay";
 import { SignOutButton } from "@/components/ui/SignOutButton";
 import { AskDoubtWidget } from "@/components/chatbot/AskDoubtWidget";
-import {
-  RazorpayCheckoutButton,
-  checkServerPaymentStatus,
-} from "@/components/payments/RazorpayCheckoutButton";
+import { UpiPaymentPanel } from "@/components/payments/UpiPaymentPanel";
 import {
   HACKATHON_SECTIONS,
   HACKATHON_TABS,
@@ -52,7 +49,6 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
 
   const isPaid = data.team.status === "PAID";
   const isFree = data.event.feePaise <= 0;
-  const leadMember = data.members.find((m) => m.isLead);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -78,29 +74,6 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
     }, 30_000);
     return () => clearInterval(timer);
   }, [refresh]);
-
-  async function handleCheckPaymentStatus() {
-    setFeedback(null);
-    setBusy(true);
-    try {
-      const { ok, data: hint } = await checkServerPaymentStatus(data.team.id);
-      if (!ok) {
-        setFeedback({ kind: "err", text: hint.error?.message ?? "Unable to check payment status." });
-        return;
-      }
-      setFeedback({
-        kind: hint.paid ? "ok" : "err",
-        text: hint.paid
-          ? "Payment verified on the server. Registration confirmed."
-          : hint.paymentState === "authorized_pending_capture"
-            ? "Payment is authorized and awaiting capture confirmation."
-            : "No captured payment verified yet.",
-      });
-      await refresh();
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function handleLockProblem(problemId: string) {
     setFeedback(null);
@@ -338,7 +311,7 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
             </div>
           </section>
 
-          {/* 2. Registration Status (+ Payment Status, Pay Now, Receipt) */}
+          {/* 2. Registration Status (+ UPI QR Payment, Receipt) */}
           <section id="sec-2-status" className="editorial-card rounded-sm border border-[var(--border-gold)] bg-[var(--bg-surface)] p-6">
             <h2 className="font-brand text-2xl font-semibold text-[var(--gold)]">2. Registration Status</h2>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
@@ -351,7 +324,13 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
                       : "border-[var(--mustard)] bg-[#B58E38]/15 text-[var(--mustard-text)]"
                 }`}>
                   {isPaid ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />}
-                  {isPaid ? (isFree ? "Confirmed" : "Confirmed (Paid)") : data.team.status === "PAYMENT_PENDING" ? "Incomplete — Payment Pending" : data.team.status}
+                  {isPaid
+                    ? isFree
+                      ? "Confirmed"
+                      : "Confirmed (Paid)"
+                    : data.team.status === "PAYMENT_PENDING"
+                      ? "Submitted, awaiting verification"
+                      : data.team.status}
                 </p>
                 {data.team.statusReason && (
                   <p className="mt-2 text-sm text-[var(--maroon-text)]">Reason: {data.team.statusReason}</p>
@@ -364,34 +343,6 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
               </div>
 
               <div className="flex flex-wrap gap-2.5">
-                {!isPaid && !isFree && data.team.status !== "ON_HOLD" && data.team.status !== "REJECTED" && (
-                  <>
-                    <RazorpayCheckoutButton
-                      teamId={data.team.id}
-                      teamCode={data.team.code}
-                      eventName={data.event.name}
-                      label="Pay Now (Razorpay)"
-                      disabled={busy}
-                      prefill={
-                        leadMember
-                          ? { name: leadMember.name, email: leadMember.email, contact: leadMember.phoneE164 }
-                          : undefined
-                      }
-                      className="inline-flex min-h-[42px] items-center rounded-sm bg-[var(--gold)] px-5 text-sm font-semibold text-black hover:bg-[var(--gold-bright)] disabled:opacity-60"
-                      onFeedback={(f) => setFeedback({ kind: f.kind === "err" ? "err" : "ok", text: f.text })}
-                      onStatusUpdate={() => void refresh()}
-                    />
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleCheckPaymentStatus()}
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm border border-[var(--border-default)] px-4 text-sm text-[var(--text-primary)] hover:border-[var(--gold)] disabled:opacity-60"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Refresh Status
-                    </button>
-                  </>
-                )}
                 {isPaid && !isFree && (
                   <a
                     href={`/api/teams/${data.team.id}/receipt`}
@@ -405,7 +356,13 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
               </div>
             </div>
 
-            {isPaid && data.event.whatsappCommunityUrl ? (
+            {!isPaid && !isFree && data.team.status !== "ON_HOLD" && data.team.status !== "REJECTED" && (
+              <div className="mt-5">
+                <UpiPaymentPanel teamId={data.team.id} compact onStatusChanged={() => void refresh()} />
+              </div>
+            )}
+
+            {(isPaid || data.team.status === "PAYMENT_PENDING") && data.event.whatsappCommunityUrl ? (
               <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
                 <a
                   href={data.event.whatsappCommunityUrl}
@@ -421,7 +378,7 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 {isFree
                   ? "WhatsApp community link unlocks once your registration is confirmed."
-                  : "WhatsApp community link unlocks only after server-verified payment."}
+                  : "WhatsApp community link unlocks once you submit your UTR and screenshot."}
               </p>
             ) : null}
           </section>

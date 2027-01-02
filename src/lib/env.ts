@@ -24,9 +24,8 @@ const serverEnvSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
 
-  RAZORPAY_KEY_ID: z.string().optional(),
-  RAZORPAY_KEY_SECRET: z.string().optional(),
-  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  UPI_VPA: z.string().trim().min(3).optional(),
+  UPI_PAYEE_NAME: z.string().trim().min(2).optional(),
 
   WHATSAPP_ACCESS_TOKEN: z.string().optional(),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
@@ -78,6 +77,9 @@ export function parseEnv(raw: NodeJS.ProcessEnv): ServerEnv {
   const env = result.data;
   if (env.NODE_ENV === "production" && env.ALLOW_MOCK_PROVIDERS) {
     throw new Error("ALLOW_MOCK_PROVIDERS cannot be true in production.");
+  }
+  if (env.NODE_ENV === "production" && (!env.UPI_VPA || !env.UPI_PAYEE_NAME)) {
+    throw new Error("UPI_VPA and UPI_PAYEE_NAME are required in production.");
   }
   return env;
 }

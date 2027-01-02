@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { UserRole } from "@prisma/client";
 import { assertAllowedOrigin, createCsrfToken, verifyCsrfToken } from "@/lib/csrf";
-import { createOrderRequestSchema } from "@/modules/payments/schemas";
+import { submitUpiPaymentSchema } from "@/modules/payments/schemas";
 import { registerTeamSchema } from "@/modules/teams/schemas";
 import { detectPromptInjectionOrUnsafeRequest } from "@/modules/chatbot/guardrails";
 import { verifyOpaqueQrTokenFormat } from "@/modules/checkin/qr-token";
 import { DESK_ROLES } from "@/modules/checkin/service";
-import { MockRazorpayProvider } from "@/providers/razorpay/mock.provider";
+import { validateScreenshotBuffer } from "@/modules/payments/upi";
 import { neutralizeSpreadsheetCell } from "@/lib/csv";
 import { sanitizeForLog } from "@/lib/logger";
 
@@ -60,18 +60,16 @@ describe("Attacker simulation regression checks", () => {
     });
     expect(regAttempt.success).toBe(false);
 
-    const orderTamper = createOrderRequestSchema.safeParse({
-      teamId: "11111111-1111-4111-8111-111111111111",
+    const paymentTamper = submitUpiPaymentSchema.safeParse({
+      utr: "412345678901",
       amountPaise: 1,
       status: "PAID",
     });
-    expect(orderTamper.success).toBe(false);
+    expect(paymentTamper.success).toBe(false);
   });
 
-  it("blocks forged payment webhook signatures and forged QR codes", () => {
-    const mockRzp = new MockRazorpayProvider("attacker_test_secret");
-    const forgedBody = '{"event":"payment.captured","payload":{"payment":{"entity":{"id":"pay_fake"}}}}';
-    expect(mockRzp.verifyWebhookSignature(forgedBody, "0".repeat(64))).toBe(false);
+  it("blocks invalid screenshot payloads and forged QR codes", () => {
+    expect(() => validateScreenshotBuffer(Buffer.from("%PDF-1.4\nfake"))).toThrow(/PNG or JPEG/i);
     expect(verifyOpaqueQrTokenFormat("ns27.fake-uuid.deadbeef").valid).toBe(false);
     expect(DESK_ROLES).not.toContain(UserRole.STUDENT);
   });

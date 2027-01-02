@@ -23,18 +23,15 @@ interface TeamDetailData {
     rollNumber: string;
     isLead: boolean;
   }>;
-  payments: Array<{
+  paymentSubmissions: Array<{
     id: string;
-    orderId: string;
-    razorpayOrderId: string;
-    razorpayPaymentId: string;
+    utr: string;
     amountPaise: number;
-    currency: string;
     status: string;
-    verifiedVia: string;
-    mismatchReason: string | null;
-    paidAt: string | null;
+    rejectReason: string | null;
     createdAt: string;
+    reviewedAt: string | null;
+    reviewedBy: { email: string } | null;
   }>;
   submissions: Array<{
     id: string;
@@ -433,26 +430,35 @@ export function TeamDetailDrawer({
             {/* Payments */}
             <section className="rounded-sm border border-[var(--border-subtle)] bg-black p-4">
               <h3 className="font-semibold uppercase tracking-wider text-[var(--gold)]">
-                Payment History ({team.payments.length})
+                UPI Payment Submissions ({team.paymentSubmissions.length})
               </h3>
-              {team.payments.length === 0 ? (
-                <p className="mt-2 text-[var(--text-muted)]">No payment records.</p>
+              {team.paymentSubmissions.length === 0 ? (
+                <p className="mt-2 text-[var(--text-muted)]">No UPI payment submissions.</p>
               ) : (
                 <div className="mt-2 space-y-2">
-                  {team.payments.map((p) => (
+                  {team.paymentSubmissions.map((p) => (
                     <div key={p.id} className="rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
                       <div className="flex justify-between">
                         <span className="font-medium text-[var(--text-primary)]">
-                          {p.currency} {(p.amountPaise / 100).toLocaleString("en-IN")} &middot; {p.status}
+                          INR {(p.amountPaise / 100).toLocaleString("en-IN")} &middot; {p.status}
                         </span>
                         <span className="font-mono text-[var(--text-muted)]">
-                          {formatIst(new Date(p.paidAt ?? p.createdAt))}
+                          {formatIst(new Date(p.reviewedAt ?? p.createdAt))}
                         </span>
                       </div>
                       <p className="mt-1 font-mono text-[var(--text-muted)]">
-                        {p.razorpayPaymentId} ({p.verifiedVia})
-                        {p.mismatchReason ? ` — ${p.mismatchReason}` : ""}
+                        UTR: {p.utr}
+                        {p.reviewedBy ? ` · Reviewed by ${p.reviewedBy.email}` : ""}
+                        {p.rejectReason ? ` — Reason: ${p.rejectReason}` : ""}
                       </p>
+                      <a
+                        href={`/api/payments/${p.id}/screenshot`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 inline-block text-xs text-[var(--gold)] underline"
+                      >
+                        View Screenshot
+                      </a>
                     </div>
                   ))}
                 </div>

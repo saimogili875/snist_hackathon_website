@@ -4,7 +4,8 @@
 - **Every `/api/admin/**` route** enforces `requireRole(request, [UserRole.SUPER_ADMIN])` server-side, plus `requireCsrf(request)` on all mutations and append-only `audit_logs` writes.
 - **Every `/api/checkin/*` and `/api/coupons/*` route** enforces `requireRole(request, DESK_ROLES)` (`VOLUNTEER`, `ORGANISER`, `SUPER_ADMIN`) + `requireCsrf(request)`. Students are denied (`403`). Desk roles cannot reach any `/api/admin/**` endpoint.
 - **Every student route** (`/api/dashboard/[eventSlug]`, `/api/teams/[teamId]/**`, `/api/payments/**`, `/api/files/[fileKey]`, `/api/me/**`) enforces `requireAuth(request)` AND ownership (`team.leaderUserId === session.userId`) inside the module service.
-- **Webhooks** (`/api/webhooks/razorpay`, `/api/webhooks/whatsapp`) read raw body bytes (`request.text()`) and verify HMAC-SHA256 with `crypto.timingSafeEqual` **before** `JSON.parse`.
+- **WhatsApp Webhook** (`/api/webhooks/whatsapp`) reads raw body bytes (`request.text()`) and verifies HMAC-SHA256 with `crypto.timingSafeEqual` **before** `JSON.parse`.
+- **UPI Payment Proof** (`POST /api/teams/[teamId]/payment`) validates PNG/JPEG magic bytes, 2 MB max size, 12-digit UTR format, and locks the team row (`FOR UPDATE`); only `SUPER_ADMIN` review marks `PAID`.
 - **Dangerous patterns scan across `src/`**: zero occurrences of `localStorage`, `sessionStorage`, `dangerouslySetInnerHTML`, `$queryRawUnsafe`, `$executeRawUnsafe`, `eval(`, or `new Function`.
 - **Security headers**: per-request CSP nonce via `src/middleware.ts`, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, HSTS in production.
 
@@ -14,7 +15,7 @@
 |---|---|---|---|
 | Read/modify another team's dashboard, problems, QR, receipt, or uploaded PPT (IDOR) | `requireAuth` + `leaderUserId === session.userId` in every service + signed TTL file links | **Blocked (`403`/`404`)** | `tests/integration/auth-and-registration.test.ts` + route audit |
 | Mark team `PAID` or tamper fee/role via `/api/auth/register`, `/api/payments/orders`, or `/verify-hint` | `.strict()` Zod schemas + DB `events.feePaise` + browser hint never sets `PAID` | **Blocked (`400`) / Ignored** | `tests/security/attacker-simulation.test.ts`, `tests/unit/payments.test.ts` |
-| Forge or replay Razorpay webhook; send late `payment.failed` after `PAID` | Raw-body HMAC `timingSafeEqual` + `webhook_events` unique `(provider, provider_event_id)` + monotonic state machine | **Blocked (`401`) / Idempotent** | `tests/integration/payments-webhook.test.ts`, `tests/unit/payments.test.ts` |
+| Reuse UTR across two teams or forge payment approval | SQL partial unique index on active UTR (`WHERE status <> 'REJECTED'`), `FOR UPDATE` row lock, `.strict()` Zod schema, and `SUPER_ADMIN`-only review | **Blocked (`409` / `403`)** | `tests/integration/upi-payments.test.ts`, `tests/unit/payments.test.ts` |
 | Reuse a single-use food coupon across two concurrent scanners | DB `UNIQUE(member_id, meal_id)` inside transaction | **Exactly 1 succeeds, 1 gets `409`** | `tests/integration/coupon-race.test.ts` |
 | Reach `/api/admin/**` exports, payments, or messaging as `STUDENT` or `VOLUNTEER` | `requireRole([UserRole.SUPER_ADMIN])` on every admin route + `/admin` redirect | **Blocked (`403`)** | Route-by-route audit + `tests/unit/checkin.test.ts` |
 | Cross-site POST without CSRF token or evil `Origin` | `SameSite=Lax` + `Origin`/`Referer` allow-list + HMAC CSRF token | **Blocked (`403`)** | `tests/security/attacker-simulation.test.ts` |

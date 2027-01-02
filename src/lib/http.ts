@@ -8,8 +8,17 @@ import { getEnv } from "@/lib/env";
 export function getClientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    const parts = forwarded
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (parts.length > 0) {
+      const hopsRaw = Number(process.env.TRUSTED_PROXY_HOPS ?? "1");
+      const hops = Number.isInteger(hopsRaw) && hopsRaw >= 1 ? hopsRaw : 1;
+      const idx = Math.max(0, parts.length - hops);
+      const trusted = parts[idx];
+      if (trusted) return trusted;
+    }
   }
   return request.headers.get("x-real-ip")?.trim() || "127.0.0.1";
 }
