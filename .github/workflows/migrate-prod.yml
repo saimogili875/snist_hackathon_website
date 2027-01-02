@@ -28,6 +28,11 @@ jobs:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
         run: npx prisma migrate status || true
 
+      - name: Recover rolled-back 20270102000004 if failed
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: npx prisma migrate resolve --rolled-back 20270102000004_make_utr_optional || true
+
       - name: Apply pending migrations
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
