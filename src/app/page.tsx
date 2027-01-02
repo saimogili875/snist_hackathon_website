@@ -27,6 +27,7 @@ const EVENTS = [
     order: "02",
     name: "Ideathon",
     date: "19 Feb 2027",
+    eligibilityBadge: "Only for SNIST Students",
     format: "Pitch, Deck & Prototype",
     summary:
       "Bring sharp problem framing, structured decks, and early prototypes. Separate team registration, tracks, schedule, and dashboard.",

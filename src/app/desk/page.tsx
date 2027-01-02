@@ -16,7 +16,7 @@ const ALLOWED: readonly UserRole[] = [
 export default async function DeskPage() {
   const session = await getServerSession();
   if (!session || !ALLOWED.includes(session.role)) {
-    redirect("/auth/login");
+    redirect("/desk/login");
   }
   return <DeskScanner roleLabel={session.role} />;
 }

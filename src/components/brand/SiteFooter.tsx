@@ -64,9 +64,6 @@ export function SiteFooter() {
                 <Link href="/contact" className="underline underline-offset-4 hover:text-[var(--gold-bright)]">
                   Contact Us
                 </Link>
-                <Link href="/admin/login" className="underline underline-offset-4 hover:text-[var(--gold-bright)]">
-                  Admin Login
-                </Link>
               </li>
             </ul>
           </div>

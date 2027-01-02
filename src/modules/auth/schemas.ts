@@ -36,6 +36,7 @@ export const verifyOtpSchema = z.object({
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, "Password is required.").max(128),
+  portal: z.enum(["admin", "desk", "participant"]).optional(),
 });
 
 export const loginOtpSchema = z.object({

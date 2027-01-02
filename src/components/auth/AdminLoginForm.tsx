@@ -28,22 +28,36 @@ export function AdminLoginForm() {
       const result = await apiPostJson<AdminLoginResponse>("/api/auth/login", {
         email,
         password,
+        portal: "admin",
       });
       if (!result.ok) {
-        setError(result.data.error?.message ?? "Invalid email or password.");
+        if (result.status === 401) {
+          setError(result.data.error?.message ?? "Invalid email or password.");
+        } else if (result.status >= 500) {
+          setError(
+            result.data.error?.message ??
+              "Server error while signing in. Please try again in a moment.",
+          );
+        } else {
+          setError(result.data.error?.message ?? "Unable to sign in.");
+        }
         return;
       }
 
       const role = result.data.user?.role;
-      if (role === "STUDENT") {
-        setError("This login is for Admin and Desk Staff only. Please use Participant Login.");
+      if (role !== "SUPER_ADMIN") {
+        setError("This portal is restricted to Super Admin accounts.");
         return;
       }
 
       router.push(result.data.redirectTo ?? "/admin");
       router.refresh();
-    } catch {
-      setError("Network error while signing in. Please try again.");
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message && !/failed to fetch|network/i.test(err.message)
+          ? err.message
+          : "Unable to reach the server. Please check your connection and try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -53,7 +67,7 @@ export function AdminLoginForm() {
     <div className="editorial-card rounded-sm border border-[var(--border-gold)] bg-[var(--bg-surface)] p-7 sm:p-8">
       <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--mustard-text)]">
         <ShieldCheck className="h-4 w-4 text-[var(--gold)]" aria-hidden="true" />
-        <span>Organiser &amp; Staff Portal</span>
+        <span>Super Admin Portal</span>
       </div>
       <h1
         id="main-content"
@@ -63,7 +77,7 @@ export function AdminLoginForm() {
         Admin Login
       </h1>
       <p className="mt-2 text-sm text-[var(--text-secondary)]">
-        Sign in with your Super Admin or Desk Volunteer credentials.
+        Sign in with your Super Admin credentials.
       </p>
 
       {error && (
