@@ -104,6 +104,26 @@ export async function registerTeam(
     );
   }
 
+  // 2b. Podcast & Ideathon are strictly for SNIST students only.
+  if (event.type === EventType.PODCAST || event.type === EventType.IDEATHON) {
+    for (const m of input.members) {
+      if (!/snist|sreenidhi/i.test(m.college)) {
+        throw new AppError(
+          400,
+          "SNIST_ONLY_EVENT",
+          `${event.name} is open only for SNIST students.`,
+        );
+      }
+      if (!/^[0-9]{2}31[0-9A-Za-z]{5,10}$/i.test(m.rollNumber.trim())) {
+        throw new AppError(
+          400,
+          "INVALID_SNIST_ROLL",
+          "Enter a valid SNIST roll number (e.g. 24311A0501).",
+        );
+      }
+    }
+  }
+
   // 3. Validate exactly one lead and unique member emails inside the team.
   const leads = input.members.filter((m) => m.isLead);
   if (leads.length !== 1 || !leads[0]) {

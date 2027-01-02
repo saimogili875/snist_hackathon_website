@@ -3,7 +3,7 @@ import { CircuitTreeEmblem } from "@/components/brand/CircuitTreeEmblem";
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-black/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-black">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
         <Link href="/" className="flex items-center gap-3 rounded-sm">
           <CircuitTreeEmblem className="h-9 w-9 shrink-0" decorative />

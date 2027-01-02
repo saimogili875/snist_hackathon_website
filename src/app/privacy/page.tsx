@@ -21,9 +21,9 @@ export default function PrivacyPage() {
         >
           Privacy &amp; Consent
         </h1>
-        <p className="mt-4 text-sm text-[var(--text-muted)]">
-          Policy version: 2026-12-v1 &middot; Scheduled post-event deletion:
-          configured in admin settings (placeholder: 30 Apr 2027).
+        <p className="mt-4 text-sm text-[var(--text-secondary)]">
+          Policy version: 2026-12-v1 &middot; Data retention: until 30 Apr 2027
+          (scheduled post-event deletion).
         </p>
 
         <div className="mt-8 space-y-6 text-sm leading-relaxed text-[var(--text-secondary)]">

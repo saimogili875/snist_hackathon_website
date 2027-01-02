@@ -194,6 +194,7 @@ export function UpiPaymentPanel({
       `Team Name: ${info.teamName}`,
       `Leader Name: ${info.leadName}`,
       `College Name: ${info.leadCollege}`,
+      `UTR / Transaction ID: ${utr.trim() || "(see attached screenshot)"}`,
       "I am sending my payment screenshot for verification.",
     ].join("\n"),
   )}`;
@@ -293,7 +294,7 @@ export function UpiPaymentPanel({
                 rel="noopener noreferrer"
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm bg-[var(--emerald)] px-3.5 text-xs font-semibold text-white hover:opacity-90"
               >
-                Submit payment proof
+                Verify My Payment
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             )}
@@ -409,7 +410,7 @@ export function UpiPaymentPanel({
             </div>
             {info.eventSlug === "hackathon" && (
               <p className="mt-2 text-[11px] text-[var(--text-secondary)]">
-                After payment, click Verify My Payment and send payment screenshot on WhatsApp. Your team will be added to final participants group after verification.
+                After payment, click Verify My Payment and send payment screenshot on WhatsApp. Team will be added to final participants group after verification.
               </p>
             )}
             <p className="mt-2 text-[11px] text-[var(--text-muted)]">

@@ -69,7 +69,7 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-10 border-t border-[var(--border-subtle)] pt-6 text-xs text-[var(--text-muted)]">
+        <div className="mt-10 border-t border-[var(--border-subtle)] pt-6 text-xs text-[var(--text-secondary)]">
           &copy; 2027 NavaSrushti&apos;27, SNIST Hyderabad. All times displayed in
           Asia/Kolkata (IST).
         </div>

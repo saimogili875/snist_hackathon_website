@@ -52,11 +52,15 @@ export function RegisterForm({
   const [eventSlug, setEventSlug] = useState<"podcast" | "hackathon" | "ideathon">(defaultEvent);
   const isSolo = eventSlug === "podcast";
   const [teamName, setTeamName] = useState("");
+  const isSnistOnly = eventSlug === "podcast" || eventSlug === "ideathon";
   const [password, setPassword] = useState("");
   const [members, setMembers] = useState<MemberDraft[]>(
     defaultEvent === "podcast"
-      ? [{ ...emptyMember(), email: signedInEmail ?? "" }]
-      : [{ ...emptyMember(), email: signedInEmail ?? "" }, emptyMember()],
+      ? [{ ...emptyMember(), email: signedInEmail ?? "", college: "SNIST" }]
+      : [
+          { ...emptyMember(), email: signedInEmail ?? "", college: defaultEvent === "ideathon" ? "SNIST" : "" },
+          { ...emptyMember(), college: defaultEvent === "ideathon" ? "SNIST" : "" },
+        ],
   );
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [whatsappOptIn, setWhatsappOptIn] = useState(false);
@@ -97,8 +101,11 @@ export function RegisterForm({
   }
 
   function addMember() {
-    if (members.length >= 4) return;
-    setMembers((prev) => [...prev, emptyMember()]);
+    setMembers((prev) =>
+      prev.length >= 4
+        ? prev
+        : [...prev, { ...emptyMember(), college: isSnistOnly ? "SNIST" : "" }],
+    );
   }
 
   function removeMember(index: number) {
@@ -110,7 +117,11 @@ export function RegisterForm({
     setError(null);
     setOtpStatus(null);
     if (!leadEmail.trim()) {
-      setError("Enter the Team Lead email address first.");
+      setError(
+        isSolo
+          ? "Enter your participant email address first."
+          : "Enter the Team Lead email address first.",
+      );
       return;
     }
     setOtpBusy(true);
@@ -217,7 +228,7 @@ export function RegisterForm({
   return (
     <div className="editorial-card rounded-sm border border-[var(--border-gold)] bg-[var(--bg-surface)] p-6 sm:p-9">
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--teal-text)]">
-        Save Team First, Then Pay
+        {isSolo ? "Save Registration First, Then Confirm" : "Save Team First, Then Pay"}
       </p>
       <h1 id="main-content" tabIndex={-1} className="font-brand mt-2 text-3xl font-semibold text-[var(--gold)] sm:text-4xl">
         {isSolo ? "Individual Registration" : "Register Your Team"}
@@ -274,7 +285,14 @@ export function RegisterForm({
                     checked={active}
                     onChange={() => {
                       setEventSlug(slug);
-                      if (slug !== "podcast") {
+                      if (slug === "podcast" || slug === "ideathon") {
+                        setMembers((prev) => {
+                          const updated = prev.map((m) => ({ ...m, college: "SNIST" }));
+                          return slug === "ideathon" && updated.length < 2
+                            ? [...updated, { ...emptyMember(), college: "SNIST" }]
+                            : updated;
+                        });
+                      } else {
                         setMembers((prev) => (prev.length < 2 ? [...prev, emptyMember()] : prev));
                       }
                     }}
@@ -309,14 +327,22 @@ export function RegisterForm({
               );
             })}
           </div>
-          {eventSlug === "podcast" && (
-            <p className="mt-3 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/10 px-3.5 py-2 text-xs font-medium text-[var(--teal-text)]">
-              Note: Podcast &amp; Launch registration is exclusively for SNIST students.
-            </p>
+          {eventSlug === "hackathon" && (
+            <div className="mt-3 rounded-sm border border-[var(--border-gold)] bg-[#D4AF5A]/10 px-3.5 py-2.5 text-xs text-[var(--text-primary)]">
+              <strong className="text-[var(--gold-bright)]">36-Hour National Hackathon:</strong>{" "}
+              Inter-College Competition &middot; Team Size: <strong>2–4 Members</strong> &middot;
+              Registration Fee: <strong>₹1,999 Per Team</strong> &middot; Prize Pool: <strong>₹1,00,000</strong> &middot;
+              3 Meals, Internet &amp; Power Sockets Included &middot; Venue: SNIST Hyderabad.
+            </div>
           )}
           {eventSlug === "ideathon" && (
             <p className="mt-3 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/10 px-3.5 py-2 text-xs font-medium text-[var(--teal-text)]">
-              Note: Ideathon registration is exclusively for SNIST students.
+              Ideathon: Exclusively for SNIST students &middot; Team Size: 2–4 Members &middot; Registration Fee: ₹199 Per Team &middot; SNIST Hyderabad.
+            </p>
+          )}
+          {eventSlug === "podcast" && (
+            <p className="mt-3 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/10 px-3.5 py-2 text-xs font-medium text-[var(--teal-text)]">
+              Podcast &amp; Launch: Exclusively for SNIST students &middot; Solo Registration &middot; Free &middot; SNIST Hyderabad.
             </p>
           )}
         </fieldset>
@@ -369,7 +395,7 @@ export function RegisterForm({
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-brand text-xl font-semibold text-[var(--gold)]">
-              {isSolo ? "Participant Details" : `Team Members (${members.length})`}
+              {isSolo ? "Participant Details" : `Team Members (${members.length} of 2–4)`}
             </h2>
             {!isSolo && members.length < 4 && (
               <button
@@ -470,15 +496,16 @@ export function RegisterForm({
                 </div>
                 <div>
                   <label htmlFor={`m-${idx}-college`} className="block text-xs font-medium text-[var(--text-secondary)]">
-                    College
+                    College {isSnistOnly ? "(SNIST Only)" : ""}
                   </label>
                   <input
                     id={`m-${idx}-college`}
                     type="text"
                     required
-                    value={member.college}
+                    readOnly={isSnistOnly}
+                    value={isSnistOnly ? "SNIST" : member.college}
                     onChange={(e) => updateMember(idx, "college", e.target.value)}
-                    className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                    className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] read-only:opacity-80"
                   />
                 </div>
                 <div>
@@ -502,12 +529,15 @@ export function RegisterForm({
                 </div>
                 <div>
                   <label htmlFor={`m-${idx}-roll`} className="block text-xs font-medium text-[var(--text-secondary)]">
-                    Roll Number
+                    {isSnistOnly ? "SNIST Roll Number (e.g. 24311A0501)" : "Roll Number"}
                   </label>
                   <input
                     id={`m-${idx}-roll`}
                     type="text"
                     required
+                    pattern={isSnistOnly ? "[0-9]{2}31[0-9A-Za-z]{5,10}" : undefined}
+                    title={isSnistOnly ? "Enter a valid SNIST roll number (e.g. 24311A0501)" : undefined}
+                    placeholder={isSnistOnly ? "24311A0501" : undefined}
                     value={member.rollNumber}
                     onChange={(e) => updateMember(idx, "rollNumber", e.target.value)}
                     className="mt-1 block w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]"

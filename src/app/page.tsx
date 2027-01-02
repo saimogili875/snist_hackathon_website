@@ -13,6 +13,7 @@ const EVENTS = [
     date: "29 Jan 2027",
     eligibilityBadge: "Only for SNIST Students",
     format: "Keynote & Live Conversations",
+    facts: ["Free • Solo Registration", "Venue: SNIST Hyderabad"],
     summary:
       "The official launch of NavaSrushti'27 — setting the stage for Where Ideas Take Root with alumni builders, researchers, and mentors.",
     accentBorder: "border-[#7A2E3A]",
@@ -20,8 +21,8 @@ const EVENTS = [
     accentBar: "bg-[#7A2E3A]",
     statusLabel: "Launch Edition",
     icon: Mic,
-    ctaHref: null,
-    ctaLabel: null,
+    ctaHref: "/auth/register?event=podcast",
+    ctaLabel: "Register for Podcast",
   },
   {
     order: "02",
@@ -29,6 +30,11 @@ const EVENTS = [
     date: "19 Feb 2027",
     eligibilityBadge: "Only for SNIST Students",
     format: "Pitch, Deck & Prototype",
+    facts: [
+      "Team Size: 2–4 Members",
+      "Registration Fee: ₹199 Per Team",
+      "Venue: SNIST Hyderabad",
+    ],
     summary:
       "Bring sharp problem framing, structured decks, and early prototypes. Separate team registration, tracks, schedule, and dashboard.",
     accentBorder: "border-[#3B7A75]",
@@ -43,7 +49,15 @@ const EVENTS = [
     order: "03",
     name: "36-Hour National Hackathon",
     date: "27–28 Feb 2027",
-    format: "National Build Sprint",
+    eligibilityBadge: null,
+    format: "Inter-College Competition",
+    facts: [
+      "Team Size: 2–4 Members",
+      "Registration Fee: ₹1,999 Per Team",
+      "Prize Pool: ₹1,00,000",
+      "3 Meals Included • Internet & Power Sockets Provided",
+      "Venue: SNIST Hyderabad",
+    ],
     summary:
       "Thirty-six hours of focused building with mentor checkpoints, hall allotments, live announcements, meal coupons, and demo evaluations.",
     accentBorder: "border-[#B58E38]",
@@ -226,6 +240,12 @@ export default function HomePage() {
                         {ev.format}
                       </p>
 
+                      <ul className="mt-3 space-y-1 text-xs text-[var(--text-primary)]">
+                        {ev.facts.map((fact) => (
+                          <li key={fact}>&bull; {fact}</li>
+                        ))}
+                      </ul>
+
                       <p className="mt-4 flex-1 text-sm leading-relaxed text-[var(--text-secondary)]">
                         {ev.summary}
                       </p>
@@ -295,6 +315,59 @@ export default function HomePage() {
 
         {/* Organising Heads — 9:16 Book Pages Stack */}
         <OrganisersBookStack />
+
+        {/* Venue & Frequently Asked Questions */}
+        <section id="faq" className="scroll-mt-20 border-t border-[var(--border-subtle)] px-5 py-16 sm:px-8">
+          <div className="mx-auto max-w-6xl grid gap-10 lg:grid-cols-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--teal-text)]">
+                Venue &amp; Reporting
+              </p>
+              <h2 className="font-brand mt-2 text-3xl font-semibold text-[var(--gold)]">
+                SNIST Campus, Hyderabad
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">
+                All NavaSrushti&apos;27 chapters take place at Sreenidhi Institute of
+                Science and Technology (SNIST), Yamnampet, Ghatkesar, Hyderabad,
+                Telangana.
+              </p>
+              <ul className="mt-4 space-y-2 text-sm text-[var(--text-secondary)]">
+                <li>&bull; <strong className="text-[var(--text-primary)]">Podcast &amp; Launch:</strong> 29 January 2027 (Only for SNIST Students)</li>
+                <li>&bull; <strong className="text-[var(--text-primary)]">Ideathon:</strong> 19 February 2027 (Only for SNIST Students &middot; ₹199 Per Team)</li>
+                <li>&bull; <strong className="text-[var(--text-primary)]">36-Hour National Hackathon:</strong> 27–28 February 2027 (Inter-College &middot; ₹1,999 Per Team &middot; ₹1,00,000 Prize Pool &middot; 3 Meals, Internet &amp; Power Sockets)</li>
+              </ul>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--mustard-text)]">
+                FAQ
+              </p>
+              <h2 className="font-brand mt-2 text-3xl font-semibold text-[var(--gold)]">
+                Key Questions
+              </h2>
+              <dl className="mt-4 space-y-4 text-sm">
+                <div>
+                  <dt className="font-semibold text-[var(--text-primary)]">Who can join each event?</dt>
+                  <dd className="mt-1 text-[var(--text-secondary)]">
+                    Podcast &amp; Launch and Ideathon are exclusively for SNIST students. The 36-Hour National Hackathon is open to inter-college teams of 2–4 members.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-[var(--text-primary)]">How is payment verified?</dt>
+                  <dd className="mt-1 text-[var(--text-secondary)]">
+                    After saving your team, scan the UPI QR, upload your payment screenshot (or click Verify My Payment to send it on WhatsApp to 9441714975), and our organising team confirms your team after checking the bank statement.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-[var(--text-primary)]">Where do I view schedules, tracks, and QR codes?</dt>
+                  <dd className="mt-1 text-[var(--text-secondary)]">
+                    Sign in at Participant Login to access your event dashboard with team QR, food coupon QR (once confirmed), problem selection, and live schedule.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </section>
       </main>
 
       <SiteFooter />

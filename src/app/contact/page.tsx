@@ -21,7 +21,7 @@ export default function ContactPage() {
         >
           Contact NavaSrushti&apos;27
         </h1>
-        <p className="mt-4 text-sm text-[var(--text-muted)]">
+        <p className="mt-4 text-sm text-[var(--text-secondary)]">
           Organised by the Departments of CSE, Cyber Security &amp; IT, SNIST Hyderabad
         </p>
 
@@ -32,9 +32,14 @@ export default function ContactPage() {
             </h2>
             <ul className="mt-2 space-y-2">
               <li>
-                Email:{" "}
-                <a href="mailto:navasrushti@sreenidhi.edu.in" className="text-[var(--gold)] underline underline-offset-4">
-                  navasrushti@sreenidhi.edu.in
+                WhatsApp Support (Satish Reddy):{" "}
+                <a
+                  href="https://wa.me/919441714975"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[var(--gold)] underline underline-offset-4"
+                >
+                  +91 9441714975 (Chat on WhatsApp)
                 </a>
               </li>
               <li>
@@ -43,20 +48,22 @@ export default function ContactPage() {
                   9441714975
                 </a>
               </li>
+              <li>
+                Email:{" "}
+                <a href="mailto:navasrushti@sreenidhi.edu.in" className="text-[var(--gold)] underline underline-offset-4">
+                  navasrushti@sreenidhi.edu.in
+                </a>
+              </li>
             </ul>
           </section>
 
           <section>
             <h2 className="font-brand text-xl font-semibold text-[var(--text-primary)]">
-              Campus Address &amp; Desk Hours
+              Venue
             </h2>
             <p className="mt-2">
               Sreenidhi Institute of Science and Technology (SNIST), Yamnampet,
               Ghatkesar, Hyderabad, Telangana.
-            </p>
-            <p className="mt-2">
-              [PLACEHOLDER: Add exact campus block/room number, helpdesk support
-              hours (IST), and faculty/student coordinator contact details.]
             </p>
           </section>
         </div>

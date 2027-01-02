@@ -122,7 +122,7 @@ export function LoginForm({ initialError }: { initialError?: string }) {
   return (
     <div className="editorial-card rounded-sm border border-[var(--border-gold)] bg-[var(--bg-surface)] p-7 sm:p-8">
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--mustard-text)]">
-        Team Lead &amp; Staff Access
+        Participant Access
       </p>
       <h1
         id="main-content"
