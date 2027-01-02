@@ -128,6 +128,10 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
     };
 
     // 2. Duplicate registration by same student is blocked
+    await prisma.otp.updateMany({
+      where: { email: email1, purpose: OtpPurpose.LEAD_EMAIL_VERIFY },
+      data: { resendAvailableAt: new Date(Date.now() - 1000) },
+    });
     const dupGrant = await issueVerifiedGrant(email1);
     await expect(
       registerTeam(

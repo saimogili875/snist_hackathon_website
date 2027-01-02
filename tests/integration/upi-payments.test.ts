@@ -178,8 +178,7 @@ describe.skipIf(!hasDb)("UPI QR manual payment verification & concurrency (Postg
 
     // Other student & volunteer cannot access the uploaded screenshot
     const subId = fulfilled[0]!.value.submissionId;
-    const outsider =
-      fulfilled[0]!.value.teamStatus === TeamStatus.PAYMENT_PENDING ? t2 : t1;
+    const outsider = results[0].status === "fulfilled" ? t2 : t1;
     await expect(
       getPaymentScreenshot({ submissionId: subId, session: outsider.session }),
     ).rejects.toMatchObject({ statusCode: 403 });

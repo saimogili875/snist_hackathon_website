@@ -159,8 +159,8 @@ describe.skipIf(!hasDb)("Auth & Team Registration integration (PostgreSQL)", () 
           whatsappOptIn: false,
           emailUpdatesOptIn: true,
           members: [
-            { name: "Lead", email: leadEmail, phone: "+919441714975", college: "SNIST", academicYear: "3", rollNumber: "R1", isLead: true },
-            { name: "M3", email: m3Email, phone: "+919876543211", college: "SNIST", academicYear: "3", rollNumber: "R3", isLead: false },
+            { name: "Lead", email: leadEmail, phone: "+919441714975", college: "SNIST", academicYear: "3", rollNumber: "24311A0501", isLead: true },
+            { name: "M3", email: m3Email, phone: "+919876543211", college: "SNIST", academicYear: "3", rollNumber: "24311A0503", isLead: false },
           ],
         },
         null,
@@ -180,8 +180,8 @@ describe.skipIf(!hasDb)("Auth & Team Registration integration (PostgreSQL)", () 
         whatsappOptIn: false,
         emailUpdatesOptIn: true,
         members: [
-          { name: "Lead", email: leadEmail, phone: "+919441714975", college: "SNIST", academicYear: "3", rollNumber: "R1", isLead: true },
-          { name: "M3", email: m3Email, phone: "+919876543211", college: "SNIST", academicYear: "3", rollNumber: "R3", isLead: false },
+          { name: "Lead", email: leadEmail, phone: "+919441714975", college: "SNIST", academicYear: "3", rollNumber: "24311A0501", isLead: true },
+          { name: "M3", email: m3Email, phone: "+919876543211", college: "SNIST", academicYear: "3", rollNumber: "24311A0503", isLead: false },
         ],
       },
       activeSession,
