@@ -44,7 +44,11 @@ describe.skipIf(!hasDb)("Hardening regressions: submissions status, deadline, co
   afterAll(async () => {
     await prisma.submission.deleteMany({ where: { teamId: { in: createdTeamIds } } });
     await prisma.team.deleteMany({ where: { id: { in: createdTeamIds } } });
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+    try {
+      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+    } catch {
+      // Users referenced by append-only audit_logs cannot be deleted (ON DELETE SET NULL trigger).
+    }
     await prisma.event.update({
       where: { id: eventId },
       data: { endsAt: originalEndsAt },

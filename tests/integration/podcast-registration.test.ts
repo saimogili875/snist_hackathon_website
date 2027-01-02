@@ -76,7 +76,11 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
       await prisma.otp.deleteMany({ where: { id: { in: createdOtpIds } } });
     }
     if (createdUserIds.length > 0) {
-      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+      try {
+        await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+      } catch {
+        // Users referenced by append-only audit_logs cannot be deleted (ON DELETE SET NULL trigger).
+      }
     }
     await prisma.$disconnect();
   });

@@ -171,7 +171,11 @@ describe.skipIf(!hasDb)("Team-leader LOGIN_OTP authentication (PostgreSQL)", () 
     ).rejects.toThrow("The verification code is invalid or expired.");
 
     await prisma.otp.deleteMany({ where: { email: lockedEmail } });
-    await prisma.user.deleteMany({ where: { id: lockedUser.id } });
+    try {
+      await prisma.user.deleteMany({ where: { id: lockedUser.id } });
+    } catch {
+      // Users referenced by append-only audit_logs cannot be deleted (ON DELETE SET NULL trigger).
+    }
   });
 
   it("allows non-lead team members to sign in via LOGIN_OTP and view their team dashboard", async () => {

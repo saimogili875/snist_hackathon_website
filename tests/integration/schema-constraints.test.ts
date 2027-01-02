@@ -66,7 +66,11 @@ describe.skipIf(!hasDb)("PostgreSQL schema constraints & append-only audit_logs"
     await prisma.qrToken.deleteMany({ where: { teamId: hkTeamId } });
     await prisma.order.deleteMany({ where: { teamId: hkTeamId } });
     await prisma.team.deleteMany({ where: { leaderUserId: { in: createdUserIds } } });
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+    try {
+      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+    } catch {
+      // Users referenced by append-only audit_logs cannot be deleted (ON DELETE SET NULL trigger).
+    }
     await prisma.$disconnect();
   });
 
