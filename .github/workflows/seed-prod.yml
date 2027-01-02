@@ -1,0 +1,29 @@
+name: Seed Production Database
+
+on:
+  workflow_dispatch:
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    if: ${{ vars.ENABLE_PROD_MIGRATE == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Seed events, tracks, flags, and accounts
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          NODE_ENV: production
+          SEED_SUPER_ADMIN_EMAIL: ${{ secrets.SEED_SUPER_ADMIN_EMAIL }}
+          SEED_SUPER_ADMIN_PASSWORD: ${{ secrets.SEED_SUPER_ADMIN_PASSWORD }}
+          SEED_VOLUNTEER_EMAIL: ${{ secrets.SEED_VOLUNTEER_EMAIL }}
+          SEED_VOLUNTEER_PASSWORD: ${{ secrets.SEED_VOLUNTEER_PASSWORD }}
+        run: npx tsx prisma/seed.ts
