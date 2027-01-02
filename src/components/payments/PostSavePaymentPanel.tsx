@@ -67,25 +67,9 @@ export function PostSavePaymentPanel({
 
       {isFree ? (
         <div className="mt-6 rounded-sm border border-[var(--border-subtle)] bg-black p-4 text-sm">
-          {paid && team.whatsappCommunityUrl ? (
-            <div>
-              <p className="text-xs uppercase tracking-[0.14em] text-[var(--emerald-text)]">
-                WhatsApp Community Unlocked
-              </p>
-              <a
-                href={team.whatsappCommunityUrl}
-                rel="noopener noreferrer"
-                target="_blank"
-                className="mt-1 inline-block text-sm font-medium text-[var(--gold)] underline underline-offset-4 hover:text-[var(--gold-bright)]"
-              >
-                Join Official {team.eventName} WhatsApp Community
-              </a>
-            </div>
-          ) : (
-            <p className="text-xs text-[var(--text-muted)]">
-              Your team QR and dashboard features are now unlocked.
-            </p>
-          )}
+          <p className="text-xs text-[var(--text-muted)]">
+            Your team QR and dashboard features are now unlocked.
+          </p>
         </div>
       ) : (
         <div className="mt-6">

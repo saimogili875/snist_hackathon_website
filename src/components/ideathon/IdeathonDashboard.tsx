@@ -249,20 +249,16 @@ export function IdeathonDashboard({ initial }: { initial: TeamDashboardPayload }
                   </li>
                 ))}
               </ul>
-              <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
-                {(isPaid || data.team.status === "PAYMENT_PENDING") && data.event.whatsappCommunityUrl ? (
-                  <a href={data.event.whatsappCommunityUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-[var(--emerald-text)] underline underline-offset-4">
-                    Join Ideathon WhatsApp Community &rarr;
-                  </a>
-                ) : !isPaid ? (
+              {!isPaid && (
+                <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
                   <p className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                     {isFree
-                      ? "WhatsApp community link unlocks once registration is confirmed."
-                      : "WhatsApp community link unlocks once you submit your UTR and screenshot."}
+                      ? "Track lock unlocks once registration is confirmed."
+                      : "Track lock unlocks after Super Admin payment verification."}
                   </p>
-                ) : null}
-              </div>
+                </div>
+              )}
             </section>
 
             <section className="editorial-card flex flex-col items-center rounded-sm border border-[var(--teal)]/60 bg-[var(--bg-surface)] p-6">

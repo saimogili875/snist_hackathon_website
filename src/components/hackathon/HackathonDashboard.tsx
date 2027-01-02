@@ -362,23 +362,12 @@ export function HackathonDashboard({ initial }: { initial: TeamDashboardPayload 
               </div>
             )}
 
-            {(isPaid || data.team.status === "PAYMENT_PENDING") && data.event.whatsappCommunityUrl ? (
-              <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
-                <a
-                  href={data.event.whatsappCommunityUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm font-medium text-[var(--emerald-text)] underline underline-offset-4"
-                >
-                  Join Official Hackathon WhatsApp Community &rarr;
-                </a>
-              </div>
-            ) : !isPaid ? (
+            {!isPaid ? (
               <p className="mt-4 inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 {isFree
-                  ? "WhatsApp community link unlocks once your registration is confirmed."
-                  : "WhatsApp community link unlocks once you submit your UTR and screenshot."}
+                  ? "Food QR and problem lock unlock once your registration is confirmed."
+                  : "Food QR and problem lock unlock after Super Admin payment verification."}
               </p>
             ) : null}
           </section>

@@ -248,16 +248,6 @@ export function UpiPaymentPanel({
                 View Payment Receipt
               </a>
             )}
-            {info.whatsappCommunityUrl && (
-              <a
-                href={info.whatsappCommunityUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[38px] items-center rounded-sm bg-[var(--emerald)] px-4 text-xs font-semibold text-white"
-              >
-                Join Official WhatsApp Community &rarr;
-              </a>
-            )}
           </div>
         </div>
       ) : isPending && info.latestSubmission ? (
@@ -294,16 +284,6 @@ export function UpiPaymentPanel({
               View Uploaded Screenshot
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
-            {info.whatsappCommunityUrl && (
-              <a
-                href={info.whatsappCommunityUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[36px] items-center rounded-sm bg-[var(--emerald)] px-3.5 text-xs font-semibold text-white"
-              >
-                Join Official WhatsApp Community &rarr;
-              </a>
-            )}
           </div>
         </div>
       ) : isBlocked ? (
@@ -386,6 +366,17 @@ export function UpiPaymentPanel({
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
+              {info.eventSlug === "hackathon" && (
+                <a
+                  href="https://wa.me/919441714975?text=Hi%20Satish%2C%20I%20completed%20NavaSrushti%2727%20Hackathon%20payment%20of%20%E2%82%B91%2C999.%0ATeam%20Name%3A%20%0ALeader%20Name%3A%20%0ACollege%20Name%3A%20%0AUTR%20%2F%20Transaction%20ID%3A%20%0AI%20am%20sending%20my%20payment%20screenshot%20for%20verification."
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm bg-[var(--emerald)] px-3.5 text-xs font-semibold text-white hover:opacity-90"
+                >
+                  Submit payment proof
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              )}
               <button
                 type="button"
                 onClick={() => setShowFallbackQr((v) => !v)}
@@ -394,6 +385,11 @@ export function UpiPaymentPanel({
                 {showFallbackQr ? "Use Amount QR" : "Use Plain QR (No Amount)"}
               </button>
             </div>
+            {info.eventSlug === "hackathon" && (
+              <p className="mt-2 text-[11px] text-[var(--text-secondary)]">
+                After payment, click Verify My Payment and send payment screenshot on WhatsApp. Your team will be added to final participants group after verification.
+              </p>
+            )}
             <p className="mt-2 text-[11px] text-[var(--text-muted)]">
               If your UPI app blocks pre-filled amounts, switch to Plain QR and enter ₹{feeInr} manually.
             </p>
@@ -452,7 +448,7 @@ export function UpiPaymentPanel({
 
             <p className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
               <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-              WhatsApp community link and Food QR unlock only after Super Admin verification.
+              Food QR and problem statement lock unlock after Super Admin verification.
             </p>
           </form>
         </div>
