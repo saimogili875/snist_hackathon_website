@@ -31,21 +31,24 @@ export default function RefundPolicyPage() {
               1. Registration Fee Refunds
             </h2>
             <p className="mt-2">
-              [PLACEHOLDER: Specify whether registration fees are non-refundable
-              or refundable within a defined cutoff window (e.g., X days before
-              the event) and any applicable gateway deductions.]
+              Registration fees (₹1,999 per team for the 36-Hour National
+              Hackathon and ₹199 per team for the Ideathon; Podcast &amp; Launch
+              is free) are non-refundable once a team&apos;s UPI payment is
+              verified and confirmed against the official bank statement, except
+              in the cases described below.
             </p>
           </section>
 
           <section>
             <h2 className="font-brand text-xl font-semibold text-[var(--text-primary)]">
-              2. Duplicate or Failed Transactions
+              2. Duplicate or Unmatched Transactions
             </h2>
             <p className="mt-2">
-              [PLACEHOLDER: Specify how duplicate UPI transfers or
-              unmatched/rejected UTR submissions are verified against the bank
-              statement and refunded (e.g., within X business days to the
-              sender&apos;s UPI account).]
+              If a participant accidentally completes a duplicate UPI transfer
+              or submits an unmatched/rejected UTR, the organising team verifies
+              the transaction against the official bank statement. Verified
+              duplicate or excess amounts are refunded to the original
+              sender&apos;s UPI account within 7–10 business days.
             </p>
           </section>
 
@@ -54,8 +57,10 @@ export default function RefundPolicyPage() {
               3. Event Cancellation or Rescheduling
             </h2>
             <p className="mt-2">
-              [PLACEHOLDER: Specify the refund/credit policy if an event is
-              cancelled or rescheduled by the organisers.]
+              If an event is cancelled by the organisers, verified registration
+              fees will be refunded in full to the original payment source
+              within 10–14 business days. If an event is rescheduled, confirmed
+              registrations automatically carry over to the updated date.
             </p>
           </section>
 

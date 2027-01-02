@@ -32,16 +32,28 @@ export function SiteHeader() {
           </Link>
         </nav>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+          <Link
+            href="/admin/login"
+            className="inline-flex min-h-[34px] items-center rounded-sm border border-[var(--border-subtle)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--gold)] hover:text-[var(--gold-bright)] sm:min-h-[38px] sm:px-3"
+          >
+            Admin
+          </Link>
+          <Link
+            href="/desk/login"
+            className="inline-flex min-h-[34px] items-center rounded-sm border border-[var(--border-subtle)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--gold)] hover:text-[var(--gold-bright)] sm:min-h-[38px] sm:px-3"
+          >
+            Volunteer
+          </Link>
           <Link
             href="/auth/login"
-            className="inline-flex min-h-[38px] items-center rounded-sm border border-[var(--border-default)] px-3.5 text-sm font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--gold)] hover:text-[var(--gold-bright)]"
+            className="inline-flex min-h-[34px] items-center rounded-sm border border-[var(--border-default)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--gold)] hover:text-[var(--gold-bright)] sm:min-h-[38px] sm:px-3.5 sm:text-sm"
           >
             Login
           </Link>
           <Link
             href="/auth/register"
-            className="inline-flex min-h-[38px] items-center rounded-sm border border-[var(--gold)] bg-[var(--gold)] px-4 text-sm font-semibold text-black transition-colors hover:bg-[var(--gold-bright)]"
+            className="inline-flex min-h-[34px] items-center rounded-sm border border-[var(--gold)] bg-[var(--gold)] px-3 text-xs font-semibold text-black transition-colors hover:bg-[var(--gold-bright)] sm:min-h-[38px] sm:px-4 sm:text-sm"
           >
             Register
           </Link>

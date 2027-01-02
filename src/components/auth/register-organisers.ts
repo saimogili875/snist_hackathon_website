@@ -85,7 +85,7 @@ export const HOD_GUIDES: readonly OrganiserPerson[] = [
   {
     id: "hod-cse",
     name: "Dr. K. Shirisha",
-    title: "CSE",
+    title: "Professor and Head (CSE)",
     initials: "KS",
     photoSrc: "/images/hods/cse.jpg",
     hasPhoto: true,
@@ -93,7 +93,7 @@ export const HOD_GUIDES: readonly OrganiserPerson[] = [
   {
     id: "hod-it",
     name: "Dr. Sunil Bhutada",
-    title: "IT",
+    title: "Professor and Head (IT)",
     initials: "SB",
     photoSrc: "/images/hods/it.jpg?v=2",
     hasPhoto: true,
@@ -101,7 +101,7 @@ export const HOD_GUIDES: readonly OrganiserPerson[] = [
   {
     id: "hod-cs",
     name: "Dr. V. Sowmya Devi",
-    title: "Cyber Security",
+    title: "Professor and Head (Cyber Security)",
     initials: "SD",
     photoSrc: "/images/hods/cyber-security.jpg",
     hasPhoto: true,
