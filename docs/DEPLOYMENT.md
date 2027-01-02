@@ -39,6 +39,13 @@ NODE_ENV=production npx tsx prisma/seed.ts
 # 4. Start web + worker processes behind HTTPS reverse proxy (Caddy/Nginx/ALB)
 ```
 
+### Automatic Migrations on Every Release (Render)
+- **Render Starter+ plans**: Set **Pre-Deploy Command** in Render Dashboard → Settings to:
+  ```bash
+  npx prisma migrate deploy
+  ```
+- **Render Free tier** (no Pre-Deploy Command): Either run `npx prisma migrate deploy` locally against `DATABASE_URL` before deploying, or enable `.github/workflows/migrate-prod.yml` in GitHub by setting repository secret `PROD_DATABASE_URL` and repository variable `ENABLE_PROD_MIGRATE=true`. It runs `npx prisma migrate deploy` (never `migrate reset`, `db push`, or `seed`) whenever `prisma/migrations/**` changes on `main`.
+
 ### Deploying the Worker Alongside the Web Service (Docker / Render)
 Confirmation emails and scheduled reminders are sent only by the worker process (`npm run worker:start`). Deploy a second **Background Worker** service from the same repository with the **exact same environment variables** as the web service:
 - **Docker build target:** `--target worker` (builds the `worker` stage in `Dockerfile`, which runs `npm run worker:start`)
