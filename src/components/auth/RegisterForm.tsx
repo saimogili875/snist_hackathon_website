@@ -288,14 +288,14 @@ export function RegisterForm({
                       {dateLabel}
                     </span>
                     {slug === "podcast" && (
-                      <span className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-[var(--border-gold)] bg-[#D4AF5A]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--gold-bright)]">
-                        Solo Registration
-                      </span>
-                    )}
-                    {slug === "ideathon" && (
-                      <span className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--teal-text)]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--teal-text)]" aria-hidden="true" />
-                        Only for SNIST Students
+                      <span className="mt-2 flex flex-wrap gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 rounded-sm border border-[var(--border-gold)] bg-[#D4AF5A]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--gold-bright)]">
+                          Solo Registration
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--teal-text)]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--teal-text)]" aria-hidden="true" />
+                          Only for SNIST Students
+                        </span>
                       </span>
                     )}
                   </span>
@@ -303,9 +303,9 @@ export function RegisterForm({
               );
             })}
           </div>
-          {eventSlug === "ideathon" && (
+          {eventSlug === "podcast" && (
             <p className="mt-3 rounded-sm border border-[var(--teal)] bg-[#3B7A75]/10 px-3.5 py-2 text-xs font-medium text-[var(--teal-text)]">
-              Note: Ideathon registration is exclusively for SNIST students.
+              Note: Podcast &amp; Launch registration is exclusively for SNIST students.
             </p>
           )}
         </fieldset>

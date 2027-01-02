@@ -11,6 +11,7 @@ const EVENTS = [
     order: "01",
     name: "Podcast & Launch",
     date: "29 Jan 2027",
+    eligibilityBadge: "Only for SNIST Students",
     format: "Keynote & Live Conversations",
     summary:
       "The official launch of NavaSrushti'27 — setting the stage for Where Ideas Take Root with alumni builders, researchers, and mentors.",
@@ -26,7 +27,6 @@ const EVENTS = [
     order: "02",
     name: "Ideathon",
     date: "19 Feb 2027",
-    eligibilityBadge: "Only for SNIST Students",
     format: "Pitch, Deck & Prototype",
     summary:
       "Bring sharp problem framing, structured decks, and early prototypes. Separate team registration, tracks, schedule, and dashboard.",
