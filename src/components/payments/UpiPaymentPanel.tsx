@@ -7,7 +7,6 @@ import {
   Copy,
   ExternalLink,
   Lock,
-  QrCode,
   RefreshCw,
   Upload,
 } from "lucide-react";
@@ -370,19 +369,6 @@ export function UpiPaymentPanel({
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <a
-                href={
-                  info.eventSlug === "hackathon"
-                    ? "upi://pay?pa=9441714975-2@ybl&pn=NAVASRUSHTI&am=1999&cu=INR&tn=NavaSrushti27%20Hackathon%20Registration"
-                    : showFallbackQr
-                      ? info.upiFallbackUri
-                      : info.upiUri
-                }
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm bg-[var(--gold)] px-3.5 text-xs font-semibold text-black hover:bg-[var(--gold-bright)]"
-              >
-                <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-                Complete Payment
-              </a>
               <button
                 type="button"
                 onClick={() => setShowFallbackQr((v) => !v)}
