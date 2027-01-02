@@ -69,6 +69,7 @@ describe.skipIf(!hasDb)("Podcast & Launch solo registration + Rs 1 payment (Post
       await prisma.notificationDelivery.deleteMany({ where: { teamId: { in: createdTeamIds } } });
       await prisma.payment.deleteMany({ where: { teamId: { in: createdTeamIds } } });
       await prisma.order.deleteMany({ where: { teamId: { in: createdTeamIds } } });
+      await prisma.paymentSubmission.deleteMany({ where: { teamId: { in: createdTeamIds } } });
       await prisma.qrToken.deleteMany({ where: { teamId: { in: createdTeamIds } } });
       await prisma.team.deleteMany({ where: { id: { in: createdTeamIds } } });
     }
