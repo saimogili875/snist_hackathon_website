@@ -91,7 +91,7 @@ export async function buildExportTable(
         (p.amountPaise / 100).toFixed(2),
         p.team.event.currency,
         p.status,
-        p.utr,
+        p.utr ?? "",
         p.reviewedBy?.email ?? "",
         p.rejectReason ?? "",
       ]),

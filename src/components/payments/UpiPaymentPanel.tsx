@@ -30,7 +30,7 @@ interface UpiPaymentPayload {
   fallbackQrDataUrl: string;
   latestSubmission: {
     id: string;
-    utr: string;
+    utr: string | null;
     amountPaise: number;
     status: "SUBMITTED" | "APPROVED" | "REJECTED";
     rejectReason: string | null;
@@ -102,8 +102,8 @@ export function UpiPaymentPanel({
     setNotice(null);
 
     const cleanedUtr = utr.trim();
-    if (!/^[0-9]{12}$/.test(cleanedUtr)) {
-      setNotice({ kind: "err", text: "Please enter a valid 12-digit numeric UTR." });
+    if (cleanedUtr.length > 0 && !/^[0-9]{12}$/.test(cleanedUtr)) {
+      setNotice({ kind: "err", text: "UTR must be a 12-digit numeric reference number when provided." });
       return;
     }
     if (!screenshotFile) {
@@ -125,7 +125,9 @@ export function UpiPaymentPanel({
       const csrfRes = await fetch("/api/csrf", { cache: "no-store" });
       const csrfData = (await csrfRes.json()) as { csrfToken?: string };
       const formData = new FormData();
-      formData.append("utr", cleanedUtr);
+      if (cleanedUtr.length > 0) {
+        formData.append("utr", cleanedUtr);
+      }
       formData.append("screenshot", uploadFile);
 
       const res = await fetch(`/api/teams/${teamId}/payment`, {
@@ -214,7 +216,11 @@ export function UpiPaymentPanel({
         >
           <p className="font-semibold">Previous Payment Submission Rejected</p>
           <p className="mt-1">
-            UTR <span className="font-mono">{info.latestSubmission.utr}</span> was rejected:{" "}
+            {info.latestSubmission.utr ? (
+              <>UTR <span className="font-mono">{info.latestSubmission.utr}</span> was rejected:{" "} </>
+            ) : (
+              <>Your submission was rejected:{" "} </>
+            )}
             <strong>{info.latestSubmission.rejectReason ?? "Verification failed"}</strong>.
             Please submit a valid payment and screenshot below.
           </p>
@@ -270,8 +276,10 @@ export function UpiPaymentPanel({
             </button>
           </div>
           <p className="mt-2 text-xs text-[var(--text-secondary)]">
-            UTR: <span className="font-mono text-[var(--text-primary)]">{info.latestSubmission.utr}</span>{" "}
-            &middot; Amount: {info.currency} {feeInr}
+            {info.latestSubmission.utr ? (
+              <>UTR: <span className="font-mono text-[var(--text-primary)]">{info.latestSubmission.utr}</span> &middot; </>
+            ) : null}
+            Amount: {info.currency} {feeInr}
           </p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             Your registration is confirmed only after a Super Admin verifies the transfer in the bank statement.
@@ -315,9 +323,16 @@ export function UpiPaymentPanel({
               </span>
             </div>
 
-            <div className="mt-3 flex flex-col items-center rounded-sm bg-white p-3">
-              {showFallbackQr ? (
-                <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-4">
+            <div className="mt-3 flex flex-col items-center">
+              {info.eventSlug === "hackathon" && !showFallbackQr ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src="/images/hackathon-qr.jpg"
+                  alt="NavaSrushti'27 Hackathon Payment QR — ₹1,999 Per Team (UPI ID: 9441714975-2@ybl)"
+                  className="h-auto w-full max-w-[300px] rounded-sm object-contain"
+                />
+              ) : showFallbackQr ? (
+                <div className="flex flex-col items-center gap-2 rounded-sm bg-white p-3 sm:flex-row sm:gap-4">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={info.fallbackQrDataUrl}
@@ -337,12 +352,14 @@ export function UpiPaymentPanel({
                   </div>
                 </div>
               ) : (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={info.qrDataUrl}
-                  alt={`UPI QR code for ${info.teamCode}`}
-                  className="h-48 w-48 object-contain"
-                />
+                <div className="rounded-sm bg-white p-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={info.qrDataUrl}
+                    alt={`UPI QR code for ${info.teamCode}`}
+                    className="h-48 w-48 object-contain"
+                  />
+                </div>
               )}
             </div>
 
@@ -389,13 +406,13 @@ export function UpiPaymentPanel({
                 Submit Payment Proof
               </p>
               <p className="mt-1 text-xs text-[var(--text-muted)]">
-                After paying ₹{feeInr}, enter your 12-digit UPI UTR / Reference Number and upload the payment screenshot.
+                After paying ₹{feeInr}, upload your payment screenshot (you can also optionally include your 12-digit UTR).
               </p>
             </div>
 
             <div>
               <label htmlFor={`utr-${teamId}`} className="block text-xs font-medium text-[var(--text-secondary)]">
-                12-Digit UTR / UPI Reference Number *
+                12-Digit UTR / UPI Reference Number (Optional)
               </label>
               <input
                 id={`utr-${teamId}`}
@@ -403,10 +420,9 @@ export function UpiPaymentPanel({
                 inputMode="numeric"
                 pattern="[0-9]{12}"
                 maxLength={12}
-                required
                 value={utr}
                 onChange={(e) => setUtr(e.target.value.replace(/\D/g, "").slice(0, 12))}
-                placeholder="e.g. 412345678901"
+                placeholder="e.g. 412345678901 (optional)"
                 className="mt-1 w-full rounded-sm border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-sm"
               />
             </div>
@@ -431,7 +447,7 @@ export function UpiPaymentPanel({
               className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-sm bg-[var(--gold)] px-4 text-sm font-semibold text-black hover:bg-[var(--gold-bright)] disabled:opacity-60"
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
-              {submitting ? "Submitting..." : "Submit UTR & Screenshot"}
+              {submitting ? "Submitting..." : "Submit Payment Proof"}
             </button>
 
             <p className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">

@@ -69,7 +69,7 @@ interface PaymentRow {
   teamStatus: string;
   eventSlug: string;
   eventName: string;
-  utr: string;
+  utr: string | null;
   amountPaise: number;
   currency: string;
   status: "SUBMITTED" | "APPROVED" | "REJECTED";
@@ -1020,7 +1020,7 @@ export function AdminConsole({ initialSummary }: { initialSummary: SummaryData }
                           </td>
                           <td className="p-3 text-[var(--text-secondary)]">{p.eventName}</td>
                           <td className="p-3">{p.currency} {(p.amountPaise / 100).toLocaleString("en-IN")}</td>
-                          <td className="p-3 font-mono">{p.utr}</td>
+                          <td className="p-3 font-mono">{p.utr ?? "Screenshot only"}</td>
                           <td className="p-3">
                             <a
                               href={p.screenshotUrl}

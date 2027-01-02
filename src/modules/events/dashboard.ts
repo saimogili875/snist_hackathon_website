@@ -42,7 +42,7 @@ export interface TeamDashboardPayload {
   }>;
   payments: Array<{
     id: string;
-    utr: string;
+    utr: string | null;
     amountPaise: number;
     currency: string;
     status: string;

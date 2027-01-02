@@ -45,7 +45,7 @@ export interface TeamUpiPaymentInfo {
   fallbackQrDataUrl: string;
   latestSubmission: {
     id: string;
-    utr: string;
+    utr: string | null;
     amountPaise: number;
     status: PaymentSubmissionStatus;
     rejectReason: string | null;
@@ -165,7 +165,7 @@ export async function getTeamUpiPaymentInfo(
 
 export async function submitUpiPayment(params: {
   teamId: string;
-  utr: string;
+  utr?: string;
   screenshotBuffer: Buffer;
   session: AuthSession;
   ctx: RequestContext;
@@ -248,19 +248,21 @@ export async function submitUpiPayment(params: {
         );
       }
 
-      const duplicateUtr = await tx.paymentSubmission.findFirst({
-        where: {
-          utr: parsed.utr,
-          status: { not: PaymentSubmissionStatus.REJECTED },
-        },
-        select: { id: true },
-      });
-      if (duplicateUtr) {
-        throw new AppError(
-          409,
-          "DUPLICATE_UTR",
-          "This UTR has already been submitted. Please check your reference number.",
-        );
+      if (parsed.utr) {
+        const duplicateUtr = await tx.paymentSubmission.findFirst({
+          where: {
+            utr: parsed.utr,
+            status: { not: PaymentSubmissionStatus.REJECTED },
+          },
+          select: { id: true },
+        });
+        if (duplicateUtr) {
+          throw new AppError(
+            409,
+            "DUPLICATE_UTR",
+            "This UTR has already been submitted. Please check your reference number.",
+          );
+        }
       }
 
       const submission = await tx.paymentSubmission.create({
@@ -268,7 +270,7 @@ export async function submitUpiPayment(params: {
           teamId: team.id,
           eventId: team.event_id,
           amountPaise: event.feePaise, // Strictly copied from event.feePaise
-          utr: parsed.utr,
+          utr: parsed.utr ?? null,
           status: PaymentSubmissionStatus.SUBMITTED,
           submittedById: params.session.userId,
           screenshot: {
@@ -562,7 +564,7 @@ export async function reviewUpiPayment(params: {
               teamCode: lockedTeam.code,
               eventName: submission.team.event.name,
               eventSlug: submission.team.event.slug,
-              utr: submission.utr,
+              utr: submission.utr ?? "Not provided",
               reason: trimmedReason,
             },
             scheduledFor: now,

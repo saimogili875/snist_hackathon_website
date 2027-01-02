@@ -55,7 +55,9 @@ describe("UPI payment state machine", () => {
 });
 
 describe("UPI payment validation, URI & QR generation", () => {
-  it("accepts strictly 12-digit numeric UTR and rejects client-supplied amount/status", () => {
+  it("accepts optional or 12-digit numeric UTR and rejects client-supplied amount/status", () => {
+    expect(submitUpiPaymentSchema.safeParse({}).success).toBe(true);
+    expect(submitUpiPaymentSchema.safeParse({ utr: "" }).success).toBe(true);
     expect(submitUpiPaymentSchema.safeParse({ utr: "412345678901" }).success).toBe(true);
     expect(submitUpiPaymentSchema.safeParse({ utr: "12345" }).success).toBe(false);
     expect(submitUpiPaymentSchema.safeParse({ utr: "41234567890a" }).success).toBe(false);

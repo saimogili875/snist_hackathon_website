@@ -25,7 +25,7 @@ interface TeamDetailData {
   }>;
   paymentSubmissions: Array<{
     id: string;
-    utr: string;
+    utr: string | null;
     amountPaise: number;
     status: string;
     rejectReason: string | null;
@@ -447,7 +447,7 @@ export function TeamDetailDrawer({
                         </span>
                       </div>
                       <p className="mt-1 font-mono text-[var(--text-muted)]">
-                        UTR: {p.utr}
+                        UTR: {p.utr ?? "Not provided"}
                         {p.reviewedBy ? ` · Reviewed by ${p.reviewedBy.email}` : ""}
                         {p.rejectReason ? ` — Reason: ${p.rejectReason}` : ""}
                       </p>

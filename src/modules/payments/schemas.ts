@@ -6,7 +6,11 @@ export const submitUpiPaymentSchema = z
     utr: z
       .string()
       .trim()
-      .regex(/^[0-9]{12}$/, "UTR must be a 12-digit numeric reference number."),
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : undefined))
+      .refine((v) => v === undefined || /^[0-9]{12}$/.test(v), {
+        message: "UTR must be a 12-digit numeric reference number.",
+      }),
   })
   .strict();
 

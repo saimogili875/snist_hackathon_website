@@ -55,8 +55,8 @@ export async function POST(
 
     const utrRaw = formData.get("utr");
     const file = formData.get("screenshot");
-    if (typeof utrRaw !== "string") {
-      throw new AppError(400, "UTR_REQUIRED", "12-digit UTR is required.");
+    if (utrRaw !== null && typeof utrRaw !== "string") {
+      throw new AppError(400, "INVALID_UTR", "Invalid UTR value.");
     }
     if (!(file instanceof File)) {
       throw new AppError(400, "SCREENSHOT_REQUIRED", "Payment screenshot file is required.");
@@ -65,7 +65,7 @@ export async function POST(
     const screenshotBuffer = Buffer.from(await file.arrayBuffer());
     const result = await submitUpiPayment({
       teamId,
-      utr: utrRaw,
+      utr: typeof utrRaw === "string" ? utrRaw : undefined,
       screenshotBuffer,
       session,
       ctx: {

@@ -490,7 +490,7 @@ model PaymentSubmission {
   teamId        String                  @map("team_id") @db.Uuid
   eventId       String                  @map("event_id") @db.Uuid
   amountPaise   Int                     @map("amount_paise")
-  utr           String
+  utr           String?
   status        PaymentSubmissionStatus @default(SUBMITTED)
   rejectReason  String?                 @map("reject_reason")
   submittedById String                  @map("submitted_by") @db.Uuid
