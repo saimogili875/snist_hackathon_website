@@ -317,12 +317,12 @@ export function UpiPaymentPanel({
             </div>
 
             <div className="mt-3 flex flex-col items-center rounded-sm bg-white p-3">
-              {showFallbackQr && (info.eventSlug === "hackathon" || info.eventSlug === "ideathon") ? (
+              {showFallbackQr ? (
                 <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-4">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src="/images/payment-qr.png"
-                    alt={`PhonePe UPI QR for ${info.eventName}`}
+                    src={info.fallbackQrDataUrl}
+                    alt={`Plain UPI QR code for ${info.teamCode}`}
                     className="h-48 w-48 object-contain"
                   />
                   <div className="text-center text-black sm:text-left">
@@ -340,7 +340,7 @@ export function UpiPaymentPanel({
               ) : (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={showFallbackQr ? info.fallbackQrDataUrl : info.qrDataUrl}
+                  src={info.qrDataUrl}
                   alt={`UPI QR code for ${info.teamCode}`}
                   className="h-48 w-48 object-contain"
                 />
@@ -371,7 +371,13 @@ export function UpiPaymentPanel({
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <a
-                href={showFallbackQr ? info.upiFallbackUri : info.upiUri}
+                href={
+                  info.eventSlug === "hackathon"
+                    ? "upi://pay?pa=9441714975-2@ybl&pn=NAVASRUSHTI&am=1999&cu=INR&tn=NavaSrushti27%20Hackathon%20Registration"
+                    : showFallbackQr
+                      ? info.upiFallbackUri
+                      : info.upiUri
+                }
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm bg-[var(--gold)] px-3.5 text-xs font-semibold text-black hover:bg-[var(--gold-bright)]"
               >
                 <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
