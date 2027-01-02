@@ -16,6 +16,8 @@ interface UpiPaymentPayload {
   teamId: string;
   teamCode: string;
   teamName: string;
+  leadName: string;
+  leadCollege: string;
   teamStatus: string;
   eventName: string;
   eventSlug: string;
@@ -186,6 +188,15 @@ export function UpiPaymentPanel({
     info.teamStatus === "REJECTED" ||
     info.teamStatus === "REFUNDED";
   const feeInr = (info.amountPaise / 100).toLocaleString("en-IN");
+  const hackathonWaUrl = `https://wa.me/919441714975?text=${encodeURIComponent(
+    [
+      "Hi Satish, I completed NavaSrushti'27 Hackathon payment of ₹1,999.",
+      `Team Name: ${info.teamName}`,
+      `Leader Name: ${info.leadName}`,
+      `College Name: ${info.leadCollege}`,
+      "I am sending my payment screenshot for verification.",
+    ].join("\n"),
+  )}`;
 
   return (
     <div className={compact ? "space-y-4" : "space-y-5"}>
@@ -368,7 +379,7 @@ export function UpiPaymentPanel({
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {info.eventSlug === "hackathon" && (
                 <a
-                  href="https://wa.me/919441714975?text=Hi%20Satish%2C%20I%20completed%20NavaSrushti%2727%20Hackathon%20payment%20of%20%E2%82%B91%2C999.%0ATeam%20Name%3A%20%0ALeader%20Name%3A%20%0ACollege%20Name%3A%20%0AUTR%20%2F%20Transaction%20ID%3A%20%0AI%20am%20sending%20my%20payment%20screenshot%20for%20verification."
+                  href={hackathonWaUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm bg-[var(--emerald)] px-3.5 text-xs font-semibold text-white hover:opacity-90"

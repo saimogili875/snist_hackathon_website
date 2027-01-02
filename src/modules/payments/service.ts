@@ -31,6 +31,8 @@ export interface TeamUpiPaymentInfo {
   teamId: string;
   teamCode: string;
   teamName: string;
+  leadName: string;
+  leadCollege: string;
   teamStatus: TeamStatus;
   eventName: string;
   eventSlug: string;
@@ -64,7 +66,7 @@ export async function getTeamUpiPaymentInfo(
     where: { id: teamId },
     include: {
       event: true,
-      members: { select: { email: true } },
+      members: { select: { name: true, email: true, college: true, isLead: true } },
       paymentSubmissions: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -127,11 +129,14 @@ export async function getTeamUpiPaymentInfo(
       ]);
 
   const latest = team.paymentSubmissions[0] ?? null;
+  const lead = team.members.find((m) => m.isLead) ?? team.members[0];
 
   return {
     teamId: team.id,
     teamCode: team.code,
     teamName: team.name,
+    leadName: lead?.name ?? "",
+    leadCollege: lead?.college ?? "",
     teamStatus: team.status,
     eventName: team.event.name,
     eventSlug: team.event.slug,
@@ -619,7 +624,7 @@ export async function getPaymentScreenshot(params: {
       team: {
         select: {
           leaderUserId: true,
-          members: { select: { email: true } },
+          members: { select: { name: true, email: true, college: true, isLead: true } },
         },
       },
     },
