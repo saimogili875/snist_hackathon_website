@@ -97,6 +97,10 @@ export async function getTeamUpiPaymentInfo(
 
   const config = getUpiConfig();
   const isFree = team.event.feePaise <= 0;
+  const paymentNote =
+    team.event.slug === "hackathon"
+      ? "NavaSrushti27 Hackathon Registration"
+      : `NavaSrushti27 ${team.event.name} Registration`;
   const upiUri = isFree
     ? ""
     : buildUpiPaymentUri({
@@ -104,6 +108,7 @@ export async function getTeamUpiPaymentInfo(
         payeeName: config.payeeName,
         amountPaise: team.event.feePaise,
         teamCode: team.code,
+        note: paymentNote,
       });
   const upiFallbackUri = isFree
     ? ""
@@ -111,6 +116,7 @@ export async function getTeamUpiPaymentInfo(
         vpa: config.vpa,
         payeeName: config.payeeName,
         teamCode: team.code,
+        note: paymentNote,
       });
 
   const [qrDataUrl, fallbackQrDataUrl] = isFree

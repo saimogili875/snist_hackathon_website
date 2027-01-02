@@ -12,8 +12,8 @@ export interface UpiPayeeConfig {
 export function getUpiConfig(): UpiPayeeConfig {
   const env = getEnv();
   return {
-    vpa: env.UPI_VPA || "9441714975-2@ibl",
-    payeeName: env.UPI_PAYEE_NAME || "REDDEM VENKATA SATEESH REDDY",
+    vpa: env.UPI_VPA || "9441714975-2@ybl",
+    payeeName: env.UPI_PAYEE_NAME || "NAVASRUSHTI",
   };
 }
 
@@ -22,14 +22,19 @@ export function buildUpiPaymentUri(params: {
   payeeName: string;
   amountPaise: number;
   teamCode: string;
+  note?: string;
 }): string {
-  const amount = (params.amountPaise / 100).toFixed(2);
+  const amount =
+    params.amountPaise % 100 === 0
+      ? String(params.amountPaise / 100)
+      : (params.amountPaise / 100).toFixed(2);
+  const note = params.note ?? params.teamCode;
   return (
     `upi://pay?pa=${encodeURIComponent(params.vpa)}` +
     `&pn=${encodeURIComponent(params.payeeName)}` +
     `&am=${encodeURIComponent(amount)}` +
     `&cu=INR` +
-    `&tn=${encodeURIComponent(params.teamCode)}`
+    `&tn=${encodeURIComponent(note)}`
   );
 }
 
@@ -37,12 +42,14 @@ export function buildUpiFallbackUri(params: {
   vpa: string;
   payeeName: string;
   teamCode: string;
+  note?: string;
 }): string {
+  const note = params.note ?? params.teamCode;
   return (
     `upi://pay?pa=${encodeURIComponent(params.vpa)}` +
     `&pn=${encodeURIComponent(params.payeeName)}` +
     `&cu=INR` +
-    `&tn=${encodeURIComponent(params.teamCode)}`
+    `&tn=${encodeURIComponent(note)}`
   );
 }
 

@@ -78,19 +78,21 @@ describe("UPI payment validation, URI & QR generation", () => {
 
   it("builds URL-encoded UPI payment and fallback URIs and generates QR data URLs", async () => {
     const uri = buildUpiPaymentUri({
-      vpa: "9441714975-2@ibl",
-      payeeName: "REDDEM VENKATA SATEESH REDDY",
-      amountPaise: 50000,
-      teamCode: "NS27-ID-0001",
+      vpa: "9441714975-2@ybl",
+      payeeName: "NAVASRUSHTI",
+      amountPaise: 199900,
+      teamCode: "NS27-HK-0001",
+      note: "NavaSrushti27 Hackathon Registration",
     });
     expect(uri).toBe(
-      "upi://pay?pa=9441714975-2%40ibl&pn=REDDEM%20VENKATA%20SATEESH%20REDDY&am=500.00&cu=INR&tn=NS27-ID-0001",
+      "upi://pay?pa=9441714975-2%40ybl&pn=NAVASRUSHTI&am=1999&cu=INR&tn=NavaSrushti27%20Hackathon%20Registration",
     );
 
     const fallback = buildUpiFallbackUri({
-      vpa: "9441714975-2@ibl",
-      payeeName: "REDDEM VENKATA SATEESH REDDY",
-      teamCode: "NS27-ID-0001",
+      vpa: "9441714975-2@ybl",
+      payeeName: "NAVASRUSHTI",
+      teamCode: "NS27-HK-0001",
+      note: "NavaSrushti27 Hackathon Registration",
     });
     expect(fallback).not.toContain("&am=");
 
